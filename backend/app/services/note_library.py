@@ -40,12 +40,19 @@ _RELATED_PARTY = "N7_RPT"
 _TAXATION_NOTE = "taxation_note"
 _STOCKS_CARRYING_AMOUNT = "stocks_carrying_amount"
 _DEFINED_CONTRIBUTION_PENSION = "defined_contribution_pension"
+_GOVERNMENT_GRANT = "government_grant"
 _OPTIONAL_FOR_SMALL_ENTITY = frozenset(
-    {_TAXATION_NOTE, _STOCKS_CARRYING_AMOUNT, _DEFINED_CONTRIBUTION_PENSION}
+    {
+        _TAXATION_NOTE,
+        _STOCKS_CARRYING_AMOUNT,
+        _DEFINED_CONTRIBUTION_PENSION,
+        _GOVERNMENT_GRANT,
+    }
 )
-_POSTED_CHARGES = frozenset({_DEFINED_CONTRIBUTION_PENSION})
+_POSTED_CHARGES = frozenset({_DEFINED_CONTRIBUTION_PENSION, _GOVERNMENT_GRANT})
 _CONTROLLING_PARTY = "controlling_party"
 _NAME_LIMIT = 120
+_PARTICULAR_LIMIT = 240
 _CENTS = Decimal("0.01")
 
 _COMMITMENT_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
@@ -217,6 +224,47 @@ def record_posted_charge(
     return _with_amount(added, block_id, parsed)
 
 
+def record_government_grant(
+    library: NoteLibrary,
+    *,
+    action: LibraryAction,
+    ctx: dict[str, object],
+    amount: str | None,
+    particular: str | None,
+) -> NoteLibrary:
+    """Store a posted grant and a short particular. Kastree does not calculate it.
+
+    The note stays off until the practice adds it and posts an amount.
+    A blank amount is not a nil. A blank particular is left out.
+    """
+    updated = library
+    if _GOVERNMENT_GRANT not in updated.added:
+        if action != "add":
+            raise LibraryRejected("add the note before recording the grant")
+        updated = apply_library_action(
+            updated, block_id=_GOVERNMENT_GRANT, action="add", ctx=ctx
+        )
+    if amount is not None and amount.strip() != "":
+        updated = _with_amount(updated, _GOVERNMENT_GRANT, _parse_posted_amount(amount))
+    if particular is not None:
+        updated = _with_name(
+            updated,
+            _GOVERNMENT_GRANT,
+            _parse_party_name(particular, limit=_PARTICULAR_LIMIT),
+        )
+    return updated
+
+
+def _posted_name(library: NoteLibrary, block_id: str) -> str | None:
+    key = _CONTROLLING_PARTY if block_id == _RELATED_PARTY else block_id
+    if block_id != _RELATED_PARTY and block_id != _GOVERNMENT_GRANT:
+        return None
+    for stored, text in library.names:
+        if stored == key:
+            return text
+    return None
+
+
 def controlling_party_name(library: NoteLibrary) -> str | None:
     """The recorded name. None means the nil, which is the directors."""
     for key, name in library.names:
@@ -292,11 +340,11 @@ def apply_library_action(
             _refuse_control(row, "remove")
         added.discard(block_id)
     amounts = library.amounts
+    names = library.names
     if action == "remove":
         amounts = tuple(pair for pair in amounts if pair[0] != block_id)
-    return NoteLibrary(
-        tuple(sorted(omitted)), tuple(sorted(added)), amounts, library.names
-    )
+        names = tuple(pair for pair in names if pair[0] != block_id)
+    return NoteLibrary(tuple(sorted(omitted)), tuple(sorted(added)), amounts, names)
 
 
 def library_notices(
@@ -481,9 +529,7 @@ def _row(
         note_class=spec.note_class,
         note_class_label=class_label(spec.note_class),
         posted_amount=None if charge is None else format(charge, "f"),
-        posted_name=(
-            controlling_party_name(library) if spec.block_id == _RELATED_PARTY else None
-        ),
+        posted_name=_posted_name(library, spec.block_id),
     )
 
 
@@ -684,21 +730,27 @@ def _names(raw: object) -> tuple[tuple[str, str], ...]:
         raise LibraryRejected("note library is unreadable")
     parsed: list[tuple[str, str]] = []
     for key, value in raw.items():
-        if key != _CONTROLLING_PARTY or not isinstance(value, str):
+        if key == _CONTROLLING_PARTY:
+            limit = _NAME_LIMIT
+        elif key == _GOVERNMENT_GRANT:
+            limit = _PARTICULAR_LIMIT
+        else:
             raise LibraryRejected("note library is unreadable")
-        name = _parse_party_name(value)
+        if not isinstance(value, str):
+            raise LibraryRejected("note library is unreadable")
+        name = _parse_party_name(value, limit=limit)
         if name is None:
             raise LibraryRejected("note library is unreadable")
         parsed.append((key, name))
     return tuple(sorted(parsed))
 
 
-def _parse_party_name(value: str) -> str | None:
+def _parse_party_name(value: str, *, limit: int = _NAME_LIMIT) -> str | None:
     text = value.strip()
     if not text:
         return None
-    if any(ord(char) < 32 for char in text) or len(text) > _NAME_LIMIT:
-        raise LibraryRejected("controlling party name cannot be stored")
+    if any(ord(char) < 32 for char in text) or len(text) > limit:
+        raise LibraryRejected("this text cannot be stored")
     return text
 
 
@@ -815,6 +867,21 @@ def _catalogue() -> tuple[BlockSpec, ...]:
         BlockSpec(
             block_id=_DEFINED_CONTRIBUTION_PENSION,
             title="Defined-contribution pension",
+            kind="disclosure",
+            predicate="false",
+            question_flags=(),
+            placeholder_key=None,
+            pack_heading=None,
+            controllable=True,
+            parent=None,
+            note_class="other",
+            row_kind="Note",
+        )
+    )
+    rows.append(
+        BlockSpec(
+            block_id=_GOVERNMENT_GRANT,
+            title="Government grants",
             kind="disclosure",
             predicate="false",
             question_flags=(),

@@ -1555,6 +1555,46 @@ def _with_defined_contribution_note(
     )
 
 
+def _with_government_grant_note(
+    notes: tuple[StatementNote, ...],
+    note_numbers: dict[str, int],
+    *,
+    library: NoteLibrary,
+) -> tuple[tuple[StatementNote, ...], dict[str, int]]:
+    """Optional government-grant note. It stays off until a grant is posted.
+
+    The amount is the figure the practice recorded. It is not calculated.
+    A short particular is printed only when the practice has written one.
+    The wording is researched (public source). It is not a reviewer sign-off.
+    """
+    if "government_grant" not in library.added:
+        return notes, note_numbers
+    amount = posted_charge(library, "government_grant")
+    if amount is None:
+        return notes, note_numbers
+    number = len(notes) + 1
+    code = "N13_GOVERNMENT_GRANTS"
+    numbered = dict(note_numbers)
+    numbered[code] = number
+    body = f"The government grant posted for the period is {format_whole(amount)}."
+    for key, text in library.names:
+        if key == "government_grant":
+            body = f"{body}\n\n{text}"
+    return (
+        notes
+        + (
+            StatementNote(
+                code=code,
+                title=f"{number}. Government grants",
+                body=body,
+                lines=(),
+                fa_rows=(),
+            ),
+        ),
+        numbered,
+    )
+
+
 def _note_view(note: StatementNote, *, comparative: bool) -> dict[str, object]:
     """Heading, intro, and a short table are marked so the PDF keeps them together."""
     lines = [
@@ -1952,6 +1992,11 @@ def _render_draft(
         prior_canonical=prior_canonical,
     )
     notes, note_numbers = _with_defined_contribution_note(
+        notes,
+        note_numbers,
+        library=library,
+    )
+    notes, note_numbers = _with_government_grant_note(
         notes,
         note_numbers,
         library=library,
