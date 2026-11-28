@@ -704,6 +704,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
     blockId: string,
     action: "omit" | "restore" | "add" | "remove",
     amount?: string,
+    name?: string,
   ): Promise<void> {
     if (!draft || !dashboard) {
       return;
@@ -721,6 +722,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
             block_id: blockId,
             action,
             ...(amount !== undefined ? { amount } : {}),
+            ...(name !== undefined ? { name } : {}),
           }),
         },
       );

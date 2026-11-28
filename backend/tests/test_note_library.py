@@ -240,6 +240,37 @@ def test_defined_contribution_pension_is_optional_and_defaults_off() -> None:
     assert commitment.profit == Decimal("157650.00")
 
 
+def test_controlling_party_name_round_trips_and_a_blank_is_the_nil() -> None:
+    from app.services.note_library import (
+        LibraryRejected,
+        NoteLibrary,
+        controlling_party_sentence,
+        parse_note_library,
+        record_controlling_party,
+        to_storage,
+    )
+
+    empty = NoteLibrary((), ())
+    assert (
+        controlling_party_sentence(empty) == "The controlling party is the directors."
+    )
+    named = record_controlling_party(empty, "  Northwind Holdings Limited  ")
+    assert named.names == (("controlling_party", "Northwind Holdings Limited"),)
+    stored = to_storage(named)
+    assert stored is not None
+    assert stored["names"] == {"controlling_party": "Northwind Holdings Limited"}
+    assert parse_note_library(stored) == named
+    assert (
+        controlling_party_sentence(named)
+        == "The controlling party is Northwind Holdings Limited."
+    )
+    cleared = record_controlling_party(named, "   ")
+    assert cleared.names == ()
+    assert to_storage(cleared) is None
+    with pytest.raises(LibraryRejected, match="cannot be stored"):
+        record_controlling_party(empty, "Line one\nLine two")
+
+
 def test_null_library_keeps_the_golden_notes_and_figures() -> None:
     document = _golden()
     assert document.net_assets == Decimal("455812.00")

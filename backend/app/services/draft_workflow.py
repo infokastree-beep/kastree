@@ -36,6 +36,7 @@ from app.services.note_library import (
     apply_library_action,
     parse_note_library,
     present_rows,
+    record_controlling_party,
     record_posted_charge,
     to_storage,
 )
@@ -826,6 +827,7 @@ def _library_row_payload(row: LibraryRow) -> dict[str, object]:
         "note_class": row.note_class,
         "note_class_label": row.note_class_label,
         "posted_amount": row.posted_amount,
+        "posted_name": row.posted_name,
     }
 
 
@@ -902,6 +904,7 @@ async def set_note_block(
     block_id: str,
     action: Literal["omit", "restore", "add", "remove"],
     amount: str | None = None,
+    name: str | None = None,
 ) -> dict[str, object]:
     draft = await _draft_for_update(
         session, org_id=org_id, year_end=year_end, draft_id=draft_id
@@ -915,7 +918,11 @@ async def set_note_block(
     )
     library = parse_note_library(draft.note_library)
     try:
-        if amount is not None and amount.strip() != "":
+        if name is not None:
+            if block_id != "N7_RPT":
+                raise LibraryRejected("this note has no controlling party")
+            updated = record_controlling_party(library, name)
+        elif amount is not None and amount.strip() != "":
             updated = record_posted_charge(
                 library,
                 block_id=block_id,
@@ -933,11 +940,14 @@ async def set_note_block(
     except LibraryRejected as exc:
         raise DraftRejected(exc.detail, 422) from exc
     draft.note_library = to_storage(updated)
+    logged = (
+        "controlling_party_recorded" if name is not None else _LIBRARY_AUDIT[action]
+    )
     await append_audit_log(
         session,
         org_id=org_id,
         user_id=user_id,
-        action=_LIBRARY_AUDIT[action],
+        action=logged,
         entity_type="draft_version",
         entity_id=draft.id,
         new_value={"block_id": block_id},
