@@ -64,6 +64,7 @@ from app.services.note_library import (
     include_policy,
     library_notices,
     parse_note_library,
+    posted_charge,
     related_party_override,
 )
 from app.services.reconciliation import (
@@ -1512,6 +1513,45 @@ def _taxation_note_body(tax: StatementRow, corp: NoteLine) -> str:
     return "\n\n".join(parts)
 
 
+def _with_defined_contribution_note(
+    notes: tuple[StatementNote, ...],
+    note_numbers: dict[str, int],
+    *,
+    library: NoteLibrary,
+) -> tuple[tuple[StatementNote, ...], dict[str, int]]:
+    """Optional defined-contribution sentence. It stays off until added.
+
+    The amount is the charge the practice posted. It is not calculated from
+    the trial balance. The retirement-benefit commitment note is unchanged.
+    The wording is researched (public source). It is not a reviewer sign-off.
+    """
+    if "defined_contribution_pension" not in library.added:
+        return notes, note_numbers
+    amount = posted_charge(library, "defined_contribution_pension")
+    if amount is None:
+        return notes, note_numbers
+    number = len(notes) + 1
+    code = "N12_DEFINED_CONTRIBUTION"
+    numbered = dict(note_numbers)
+    numbered[code] = number
+    return (
+        notes
+        + (
+            StatementNote(
+                code=code,
+                title=f"{number}. Defined-contribution pension",
+                body=(
+                    "The company operates a defined-contribution pension scheme. "
+                    f"The charge for the period is {format_whole(amount)}."
+                ),
+                lines=(),
+                fa_rows=(),
+            ),
+        ),
+        numbered,
+    )
+
+
 def _note_view(note: StatementNote, *, comparative: bool) -> dict[str, object]:
     """Heading, intro, and a short table are marked so the PDF keeps them together."""
     lines = [
@@ -1907,6 +1947,11 @@ def _render_draft(
         income=income_rows,
         aggregated=aggregated,
         prior_canonical=prior_canonical,
+    )
+    notes, note_numbers = _with_defined_contribution_note(
+        notes,
+        note_numbers,
+        library=library,
     )
     omitted_blocks, added_blocks = effective_ids(ctx, library)
     checks = tuple(report.checks) + library_notices(ctx, library)

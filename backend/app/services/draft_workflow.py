@@ -36,6 +36,7 @@ from app.services.note_library import (
     apply_library_action,
     parse_note_library,
     present_rows,
+    record_posted_charge,
     to_storage,
 )
 from app.services.draft_inputs import (
@@ -824,6 +825,7 @@ def _library_row_payload(row: LibraryRow) -> dict[str, object]:
         "kind": row.kind,
         "note_class": row.note_class,
         "note_class_label": row.note_class_label,
+        "posted_amount": row.posted_amount,
     }
 
 
@@ -899,6 +901,7 @@ async def set_note_block(
     row_version: int,
     block_id: str,
     action: Literal["omit", "restore", "add", "remove"],
+    amount: str | None = None,
 ) -> dict[str, object]:
     draft = await _draft_for_update(
         session, org_id=org_id, year_end=year_end, draft_id=draft_id
@@ -910,13 +913,23 @@ async def set_note_block(
     context = await _library_context(
         session, org_id=org_id, year_end=year_end, draft=draft
     )
+    library = parse_note_library(draft.note_library)
     try:
-        updated = apply_library_action(
-            parse_note_library(draft.note_library),
-            block_id=block_id,
-            action=action,
-            ctx=context,
-        )
+        if amount is not None and amount.strip() != "":
+            updated = record_posted_charge(
+                library,
+                block_id=block_id,
+                action=action,
+                ctx=context,
+                amount=amount,
+            )
+        else:
+            updated = apply_library_action(
+                library,
+                block_id=block_id,
+                action=action,
+                ctx=context,
+            )
     except LibraryRejected as exc:
         raise DraftRejected(exc.detail, 422) from exc
     draft.note_library = to_storage(updated)
