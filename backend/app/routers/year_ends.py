@@ -2731,6 +2731,7 @@ async def post_draft_note_library(
             row_version=body.row_version,
             block_id=body.block_id,
             action=body.action,
+            amount=body.amount,
         )
     except DraftRejected as exc:
         raise _draft_error(exc) from exc

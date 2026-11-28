@@ -940,6 +940,48 @@ def test_taxation_note_defaults_off_and_ties_to_the_face() -> None:
     assert document.added_blocks == ("taxation_note",)
 
 
+def test_defined_contribution_pension_stays_off_until_the_charge_is_posted() -> None:
+    """Optional sentence. The amount is the posted charge, not a trial-balance total."""
+    from app.services.statutory_display import format_whole
+
+    off = _golden()
+    assert "N12_DEFINED_CONTRIBUTION" not in {note.code for note in off.notes}
+    commitments = next(note for note in off.notes if note.code == "N9_COMMITMENTS")
+    added_without_amount = _golden(
+        note_library={"omitted": [], "added": ["defined_contribution_pension"]}
+    )
+    assert "N12_DEFINED_CONTRIBUTION" not in {
+        note.code for note in added_without_amount.notes
+    }
+    assert added_without_amount.net_assets == Decimal("455812.00")
+    assert added_without_amount.profit == Decimal("157650.00")
+
+    document = _golden(
+        note_library={
+            "omitted": [],
+            "added": ["defined_contribution_pension"],
+            "amounts": {"defined_contribution_pension": "1500.00"},
+        }
+    )
+    assert document.net_assets == Decimal("455812.00")
+    assert document.profit == Decimal("157650.00")
+    note = next(
+        item for item in document.notes if item.code == "N12_DEFINED_CONTRIBUTION"
+    )
+    charge = Decimal("1500.00")
+    assert note.title == f"{len(document.notes)}. Defined-contribution pension"
+    assert format_whole(charge) in note.body
+    assert "defined-contribution" in note.body
+    assert "1AD" not in note.body
+    assert "optional for a small entity" not in note.body
+    assert "£" not in note.body and "€" not in note.body
+    kept = next(item for item in document.notes if item.code == "N9_COMMITMENTS")
+    assert kept.body == commitments.body
+    assert document.html is not None
+    assert note.body in document.html
+    assert document.added_blocks == ("defined_contribution_pension",)
+
+
 def test_stocks_carrying_amount_stays_off_and_ties_to_the_face() -> None:
     """Optional line under the stocks policy. The amount is the face amount."""
     from app.services.statutory_display import format_whole

@@ -703,6 +703,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
   async function changeNoteBlock(
     blockId: string,
     action: "omit" | "restore" | "add" | "remove",
+    amount?: string,
   ): Promise<void> {
     if (!draft || !dashboard) {
       return;
@@ -719,6 +720,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
             row_version: dashboard.row_version,
             block_id: blockId,
             action,
+            ...(amount !== undefined ? { amount } : {}),
           }),
         },
       );

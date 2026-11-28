@@ -11,6 +11,7 @@ import importlib.util
 import json
 import re
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import lru_cache
 from typing import Literal
 
@@ -38,7 +39,12 @@ _COMMITMENT_PARENT = "N9_COMMITMENTS"
 _RELATED_PARTY = "N7_RPT"
 _TAXATION_NOTE = "taxation_note"
 _STOCKS_CARRYING_AMOUNT = "stocks_carrying_amount"
-_OPTIONAL_FOR_SMALL_ENTITY = frozenset({_TAXATION_NOTE, _STOCKS_CARRYING_AMOUNT})
+_DEFINED_CONTRIBUTION_PENSION = "defined_contribution_pension"
+_OPTIONAL_FOR_SMALL_ENTITY = frozenset(
+    {_TAXATION_NOTE, _STOCKS_CARRYING_AMOUNT, _DEFINED_CONTRIBUTION_PENSION}
+)
+_POSTED_CHARGES = frozenset({_DEFINED_CONTRIBUTION_PENSION})
+_CENTS = Decimal("0.01")
 
 _COMMITMENT_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     (
@@ -84,6 +90,7 @@ class LibraryRejected(Exception):
 class NoteLibrary:
     omitted: tuple[str, ...]
     added: tuple[str, ...]
+    amounts: tuple[tuple[str, Decimal], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -114,6 +121,7 @@ class LibraryRow:
     kind: Literal["Note", "Policy"]
     note_class: str
     note_class_label: str
+    posted_amount: str | None = None
 
 
 @dataclass(frozen=True)
@@ -137,20 +145,60 @@ def parse_note_library(raw: object) -> NoteLibrary:
         return NoteLibrary((), ())
     if not isinstance(raw, dict):
         raise LibraryRejected("note library is unreadable")
-    if set(raw) - {"omitted", "added"}:
+    if set(raw) - {"omitted", "added", "amounts"}:
         raise LibraryRejected("note library is unreadable")
     omitted = _id_list(raw.get("omitted", []))
     added = _id_list(raw.get("added", []))
     if set(omitted) & set(added):
         raise LibraryRejected("note library is unreadable")
-    return NoteLibrary(tuple(omitted), tuple(added))
+    return NoteLibrary(tuple(omitted), tuple(added), _amounts(raw.get("amounts")))
 
 
 def to_storage(library: NoteLibrary) -> dict[str, object] | None:
     """NULL when the preparer has neither omitted nor added a block."""
-    if not library.omitted and not library.added:
+    if not library.omitted and not library.added and not library.amounts:
         return None
-    return {"omitted": list(library.omitted), "added": list(library.added)}
+    stored: dict[str, object] = {
+        "omitted": list(library.omitted),
+        "added": list(library.added),
+    }
+    if library.amounts:
+        stored["amounts"] = {
+            block_id: format(amount, "f") for block_id, amount in library.amounts
+        }
+    return stored
+
+
+def posted_charge(library: NoteLibrary, block_id: str) -> Decimal | None:
+    """The charge the practice posted. None when it has not been recorded."""
+    for key, amount in library.amounts:
+        if key == block_id:
+            return amount
+    return None
+
+
+def record_posted_charge(
+    library: NoteLibrary,
+    *,
+    block_id: str,
+    action: LibraryAction,
+    ctx: dict[str, object],
+    amount: str,
+) -> NoteLibrary:
+    """Store a posted charge. Kastree does not calculate it.
+
+    An existing addition is updated. A new one is added in the same write.
+    A blank is not a nil.
+    """
+    if block_id not in _POSTED_CHARGES:
+        raise LibraryRejected("this note has no posted charge")
+    parsed = _parse_posted_amount(amount)
+    if block_id in library.added:
+        return _with_amount(library, block_id, parsed)
+    if action != "add":
+        raise LibraryRejected("add the note before recording the charge")
+    added = apply_library_action(library, block_id=block_id, action="add", ctx=ctx)
+    return _with_amount(added, block_id, parsed)
 
 
 def present_rows(
@@ -201,7 +249,10 @@ def apply_library_action(
         if not row.can_remove:
             _refuse_control(row, "remove")
         added.discard(block_id)
-    return NoteLibrary(tuple(sorted(omitted)), tuple(sorted(added)))
+    amounts = library.amounts
+    if action == "remove":
+        amounts = tuple(pair for pair in amounts if pair[0] != block_id)
+    return NoteLibrary(tuple(sorted(omitted)), tuple(sorted(added)), amounts)
 
 
 def library_notices(
@@ -372,6 +423,7 @@ def _row(
     reason = _reason(spec, ctx, library, parent_pending=parent_pending)
     sentence = _sentence(spec, reason, ctx)
     controllable = spec.controllable and not parent_pending
+    charge = posted_charge(library, spec.block_id)
     return LibraryRow(
         block_id=spec.block_id,
         title=spec.title,
@@ -384,6 +436,7 @@ def _row(
         kind=spec.row_kind,
         note_class=spec.note_class,
         note_class_label=class_label(spec.note_class),
+        posted_amount=None if charge is None else format(charge, "f"),
     )
 
 
@@ -514,6 +567,62 @@ def _spec(block_id: str) -> BlockSpec | None:
     return None
 
 
+def _with_amount(library: NoteLibrary, block_id: str, amount: Decimal) -> NoteLibrary:
+    kept = tuple(pair for pair in library.amounts if pair[0] != block_id)
+    return NoteLibrary(
+        library.omitted,
+        library.added,
+        tuple(sorted((*kept, (block_id, amount)))),
+    )
+
+
+def _amounts(raw: object) -> tuple[tuple[str, Decimal], ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, dict):
+        raise LibraryRejected("note library is unreadable")
+    parsed: list[tuple[str, Decimal]] = []
+    for key, value in raw.items():
+        if not isinstance(key, str) or key not in _POSTED_CHARGES:
+            raise LibraryRejected("note library is unreadable")
+        if isinstance(value, bool) or isinstance(value, float):
+            raise LibraryRejected("note library is unreadable")
+        if isinstance(value, int):
+            text = str(value)
+        elif isinstance(value, Decimal):
+            text = format(value, "f")
+        elif isinstance(value, str):
+            text = value
+        else:
+            raise LibraryRejected("note library is unreadable")
+        parsed.append((key, _parse_posted_amount(text)))
+    return tuple(sorted(parsed))
+
+
+def _parse_posted_amount(value: str) -> Decimal:
+    """A posted charge in cents. A blank is refused. Floats never arrive here."""
+    cleaned = (
+        value.strip()
+        .replace(",", "")
+        .replace("€", "")
+        .replace("£", "")
+        .replace("$", "")
+        .replace(" ", "")
+    )
+    if not cleaned or any(char in cleaned for char in "eE"):
+        raise LibraryRejected("posted charge must be a decimal amount")
+    if cleaned.startswith("(") and cleaned.endswith(")"):
+        cleaned = "-" + cleaned[1:-1]
+    try:
+        amount = Decimal(cleaned)
+    except InvalidOperation as exc:
+        raise LibraryRejected("posted charge must be a decimal amount") from exc
+    cents = amount.quantize(_CENTS, rounding=ROUND_HALF_UP)
+    if cents != amount:
+        raise LibraryRejected("posted charge must be in cents")
+    return cents
+
+
 def _id_list(raw: object) -> list[str]:
     if not isinstance(raw, list):
         raise LibraryRejected("note library is unreadable")
@@ -621,6 +730,21 @@ def _catalogue() -> tuple[BlockSpec, ...]:
             parent="N1_POLICIES",
             note_class="policies",
             row_kind="Policy",
+        )
+    )
+    rows.append(
+        BlockSpec(
+            block_id=_DEFINED_CONTRIBUTION_PENSION,
+            title="Defined-contribution pension",
+            kind="disclosure",
+            predicate="false",
+            question_flags=(),
+            placeholder_key=None,
+            pack_heading=None,
+            controllable=True,
+            parent=None,
+            note_class="other",
+            row_kind="Note",
         )
     )
     return tuple(rows)

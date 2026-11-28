@@ -163,6 +163,83 @@ def test_stocks_carrying_amount_is_optional_and_defaults_off() -> None:
         )
 
 
+def test_defined_contribution_pension_is_optional_and_defaults_off() -> None:
+    from app.services.note_library import (
+        LibraryRejected,
+        NoteLibrary,
+        _catalogue,
+        _reason,
+        _sentence,
+        apply_library_action,
+        parse_note_library,
+        record_posted_charge,
+        to_storage,
+    )
+
+    spec = next(
+        row for row in _catalogue() if row.block_id == "defined_contribution_pension"
+    )
+    assert spec.title == "Defined-contribution pension"
+    assert spec.row_kind == "Note"
+    empty = NoteLibrary((), ())
+    sentence = _sentence(spec, "disclosure_no", {})
+    assert "optional for a small entity" in sentence
+    assert "defined_contribution_pension" not in sentence
+    assert "£" not in sentence and "€" not in sentence and "$" not in sentence
+    added = record_posted_charge(
+        empty,
+        block_id="defined_contribution_pension",
+        action="add",
+        ctx=_ANSWERED_NO,
+        amount="1,500.00",
+    )
+    assert added.added == ("defined_contribution_pension",)
+    assert added.amounts == (("defined_contribution_pension", Decimal("1500.00")),)
+    assert _reason(spec, _ANSWERED_NO, added, parent_pending=False) == "added"
+    stored = to_storage(added)
+    assert stored is not None
+    assert stored["amounts"] == {"defined_contribution_pension": "1500.00"}
+    assert parse_note_library(stored) == added
+    removed = apply_library_action(
+        added,
+        block_id="defined_contribution_pension",
+        action="remove",
+        ctx=_ANSWERED_NO,
+    )
+    assert removed.amounts == ()
+    with pytest.raises(LibraryRejected, match="this block is not included"):
+        apply_library_action(
+            empty,
+            block_id="defined_contribution_pension",
+            action="omit",
+            ctx=_ANSWERED_NO,
+        )
+    with pytest.raises(LibraryRejected, match="unreadable"):
+        parse_note_library(
+            {
+                "omitted": [],
+                "added": [],
+                "amounts": {"defined_contribution_pension": 1.5},
+            }
+        )
+    flags = dict(_ANSWERED_NO)
+    flags["PENSION_COMMITMENT"] = True
+    commitment = _golden(
+        disclosure_flags=flags,
+        note_library={
+            "omitted": [],
+            "added": ["defined_contribution_pension", "pension_commitments"],
+            "amounts": {"defined_contribution_pension": "1500.00"},
+        },
+    )
+    body = _note_body(commitment, "N9_COMMITMENTS")
+    assert "Retirement benefit commitments" in body
+    assert _PENSION_PLACEHOLDER in body
+    assert "1,500" in _note_body(commitment, "N12_DEFINED_CONTRIBUTION")
+    assert commitment.net_assets == Decimal("455812.00")
+    assert commitment.profit == Decimal("157650.00")
+
+
 def test_null_library_keeps_the_golden_notes_and_figures() -> None:
     document = _golden()
     assert document.net_assets == Decimal("455812.00")

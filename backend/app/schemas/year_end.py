@@ -695,6 +695,7 @@ class NoteLibraryRowOut(BaseModel):
     kind: Literal["Note", "Policy"]
     note_class: str
     note_class_label: str
+    posted_amount: str | None = None
 
 
 class NoteLibraryResponse(BaseModel):
@@ -711,6 +712,7 @@ class NoteLibraryRequest(BaseModel):
     row_version: int = Field(ge=1)
     block_id: str = Field(min_length=1, max_length=64)
     action: Literal["omit", "restore", "add", "remove"]
+    amount: str | None = Field(default=None, max_length=32)
 
 
 class NoteLibraryMutationResponse(BaseModel):

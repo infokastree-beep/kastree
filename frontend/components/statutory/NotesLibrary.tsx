@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { groupByNoteClass, NOTE_CLASS_ORDER } from "@/lib/section-preview";
 import type { NoteLibraryRow } from "@/lib/note-library";
 
@@ -15,6 +16,7 @@ export function NotesLibrary({
   onAction: (
     blockId: string,
     action: "omit" | "restore" | "add" | "remove",
+    amount?: string,
   ) => Promise<void>;
 }) {
   const locked = busy || !canEdit;
@@ -45,6 +47,17 @@ export function NotesLibrary({
                   {row.title}
                 </p>
                 <p className="text-sm text-ink-secondary">{row.sentence}</p>
+                {row.block_id === "defined_contribution_pension" &&
+                (row.can_add || row.can_remove) ? (
+                  <PensionCharge
+                    posted={row.posted_amount ?? ""}
+                    locked={locked}
+                    alreadyAdded={row.can_remove}
+                    onSave={(amount) => {
+                      void onAction(row.block_id, "add", amount);
+                    }}
+                  />
+                ) : null}
                 <div className="flex flex-wrap gap-2">
                   {row.can_omit ? (
                     <button
@@ -66,7 +79,8 @@ export function NotesLibrary({
                       Put it back
                     </button>
                   ) : null}
-                  {row.can_add ? (
+                  {row.can_add &&
+                  row.block_id !== "defined_contribution_pension" ? (
                     <button
                       type="button"
                       disabled={locked}
@@ -93,5 +107,63 @@ export function NotesLibrary({
         </section>
       ))}
     </section>
+  );
+}
+
+function PensionCharge({
+  posted,
+  locked,
+  alreadyAdded,
+  onSave,
+}: {
+  posted: string;
+  locked: boolean;
+  alreadyAdded: boolean;
+  onSave: (amount: string) => void;
+}) {
+  const [amount, setAmount] = useState(posted);
+  useEffect(() => {
+    setAmount(posted);
+  }, [posted]);
+  return (
+    <div className="space-y-2">
+      <label
+        className="block text-sm text-ink"
+        htmlFor="defined-contribution-pension-charge"
+      >
+        Pension charge for the period
+        <input
+          id="defined-contribution-pension-charge"
+          inputMode="decimal"
+          disabled={locked}
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          className="mt-1 block w-full max-w-xs rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-ink disabled:opacity-50"
+          data-testid="defined-contribution-pension-charge"
+        />
+      </label>
+      <p className="text-sm text-ink-secondary">
+        The charge the practice has posted. Kastree does not calculate it.
+      </p>
+      {alreadyAdded ? (
+        <button
+          type="button"
+          disabled={locked || amount.trim() === ""}
+          className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
+          onClick={() => onSave(amount)}
+        >
+          Save the charge
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled={locked}
+          className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
+          onClick={() => onSave(amount)}
+        >
+          Add this block
+        </button>
+      )}
+    </div>
   );
 }

@@ -24,6 +24,7 @@ export type NoteLibraryRow = {
   kind: "Note" | "Policy";
   note_class: string;
   note_class_label: string;
+  posted_amount?: string | null;
 };
 
 export function reasonSentence(
