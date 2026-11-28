@@ -41,15 +41,18 @@ _TAXATION_NOTE = "taxation_note"
 _STOCKS_CARRYING_AMOUNT = "stocks_carrying_amount"
 _DEFINED_CONTRIBUTION_PENSION = "defined_contribution_pension"
 _GOVERNMENT_GRANT = "government_grant"
+_PROVISIONS = "provisions_other_than_tax"
 _OPTIONAL_FOR_SMALL_ENTITY = frozenset(
     {
         _TAXATION_NOTE,
         _STOCKS_CARRYING_AMOUNT,
         _DEFINED_CONTRIBUTION_PENSION,
         _GOVERNMENT_GRANT,
+        _PROVISIONS,
     }
 )
-_POSTED_CHARGES = frozenset({_DEFINED_CONTRIBUTION_PENSION, _GOVERNMENT_GRANT})
+_AMOUNT_AND_PARTICULAR = frozenset({_GOVERNMENT_GRANT, _PROVISIONS})
+_POSTED_CHARGES = frozenset({_DEFINED_CONTRIBUTION_PENSION} | _AMOUNT_AND_PARTICULAR)
 _CONTROLLING_PARTY = "controlling_party"
 _NAME_LIMIT = 120
 _PARTICULAR_LIMIT = 240
@@ -224,6 +227,40 @@ def record_posted_charge(
     return _with_amount(added, block_id, parsed)
 
 
+def record_amount_and_particular(
+    library: NoteLibrary,
+    *,
+    block_id: str,
+    action: LibraryAction,
+    ctx: dict[str, object],
+    amount: str | None,
+    particular: str | None,
+) -> NoteLibrary:
+    """Store a posted amount and a short particular. Kastree does not calculate it.
+
+    The note stays off until the practice adds it and posts an amount.
+    A blank amount is not a nil. A blank particular is left out.
+    """
+    if block_id not in _AMOUNT_AND_PARTICULAR:
+        raise LibraryRejected("this note has no posted amount")
+    updated = library
+    if block_id not in updated.added:
+        if action != "add":
+            raise LibraryRejected("add the note before recording the amount")
+        updated = apply_library_action(
+            updated, block_id=block_id, action="add", ctx=ctx
+        )
+    if amount is not None and amount.strip() != "":
+        updated = _with_amount(updated, block_id, _parse_posted_amount(amount))
+    if particular is not None:
+        updated = _with_name(
+            updated,
+            block_id,
+            _parse_party_name(particular, limit=_PARTICULAR_LIMIT),
+        )
+    return updated
+
+
 def record_government_grant(
     library: NoteLibrary,
     *,
@@ -232,32 +269,20 @@ def record_government_grant(
     amount: str | None,
     particular: str | None,
 ) -> NoteLibrary:
-    """Store a posted grant and a short particular. Kastree does not calculate it.
-
-    The note stays off until the practice adds it and posts an amount.
-    A blank amount is not a nil. A blank particular is left out.
-    """
-    updated = library
-    if _GOVERNMENT_GRANT not in updated.added:
-        if action != "add":
-            raise LibraryRejected("add the note before recording the grant")
-        updated = apply_library_action(
-            updated, block_id=_GOVERNMENT_GRANT, action="add", ctx=ctx
-        )
-    if amount is not None and amount.strip() != "":
-        updated = _with_amount(updated, _GOVERNMENT_GRANT, _parse_posted_amount(amount))
-    if particular is not None:
-        updated = _with_name(
-            updated,
-            _GOVERNMENT_GRANT,
-            _parse_party_name(particular, limit=_PARTICULAR_LIMIT),
-        )
-    return updated
+    """Store a posted grant and a short particular. Kastree does not calculate it."""
+    return record_amount_and_particular(
+        library,
+        block_id=_GOVERNMENT_GRANT,
+        action=action,
+        ctx=ctx,
+        amount=amount,
+        particular=particular,
+    )
 
 
 def _posted_name(library: NoteLibrary, block_id: str) -> str | None:
     key = _CONTROLLING_PARTY if block_id == _RELATED_PARTY else block_id
-    if block_id != _RELATED_PARTY and block_id != _GOVERNMENT_GRANT:
+    if block_id != _RELATED_PARTY and block_id not in _AMOUNT_AND_PARTICULAR:
         return None
     for stored, text in library.names:
         if stored == key:
@@ -732,7 +757,7 @@ def _names(raw: object) -> tuple[tuple[str, str], ...]:
     for key, value in raw.items():
         if key == _CONTROLLING_PARTY:
             limit = _NAME_LIMIT
-        elif key == _GOVERNMENT_GRANT:
+        elif key in _AMOUNT_AND_PARTICULAR:
             limit = _PARTICULAR_LIMIT
         else:
             raise LibraryRejected("note library is unreadable")
@@ -882,6 +907,21 @@ def _catalogue() -> tuple[BlockSpec, ...]:
         BlockSpec(
             block_id=_GOVERNMENT_GRANT,
             title="Government grants",
+            kind="disclosure",
+            predicate="false",
+            question_flags=(),
+            placeholder_key=None,
+            pack_heading=None,
+            controllable=True,
+            parent=None,
+            note_class="other",
+            row_kind="Note",
+        )
+    )
+    rows.append(
+        BlockSpec(
+            block_id=_PROVISIONS,
+            title="Provisions other than tax",
             kind="disclosure",
             predicate="false",
             question_flags=(),

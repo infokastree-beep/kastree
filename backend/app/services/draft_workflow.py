@@ -36,8 +36,8 @@ from app.services.note_library import (
     apply_library_action,
     parse_note_library,
     present_rows,
+    record_amount_and_particular,
     record_controlling_party,
-    record_government_grant,
     record_posted_charge,
     to_storage,
 )
@@ -920,11 +920,12 @@ async def set_note_block(
     )
     library = parse_note_library(draft.note_library)
     try:
-        if block_id == "government_grant" and (
+        if block_id in {"government_grant", "provisions_other_than_tax"} and (
             (amount is not None and amount.strip() != "") or particular is not None
         ):
-            updated = record_government_grant(
+            updated = record_amount_and_particular(
                 library,
+                block_id=block_id,
                 action=action,
                 ctx=context,
                 amount=amount,
@@ -952,13 +953,16 @@ async def set_note_block(
     except LibraryRejected as exc:
         raise DraftRejected(exc.detail, 422) from exc
     draft.note_library = to_storage(updated)
-    grant_recorded = block_id == "government_grant" and (
-        (amount is not None and amount.strip() != "") or particular is not None
-    )
+    amount_recorded = block_id in {
+        "government_grant",
+        "provisions_other_than_tax",
+    } and ((amount is not None and amount.strip() != "") or particular is not None)
     if name is not None and block_id == "N7_RPT":
         logged = "controlling_party_recorded"
-    elif grant_recorded:
+    elif amount_recorded and block_id == "government_grant":
         logged = "government_grant_recorded"
+    elif amount_recorded:
+        logged = "provisions_recorded"
     else:
         logged = _LIBRARY_AUDIT[action]
     await append_audit_log(
