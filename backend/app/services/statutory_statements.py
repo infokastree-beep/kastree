@@ -60,6 +60,7 @@ from app.services.note_library import (
     LibraryRejected,
     NoteLibrary,
     commitment_print,
+    controlling_party_sentence,
     effective_ids,
     include_policy,
     library_notices,
@@ -1383,6 +1384,8 @@ def _compose_notes(
                 parts.append(clause)
         if code == "N5_LOANS":
             _append_loan_particulars(parts, disclosure_ctx, slots)
+        if code == "N7_RPT":
+            parts.append(controlling_party_sentence(stored))
         human = _human_title(code, template.get("title"))
         lines: tuple[NoteLine, ...] = ()
         fa_rows: tuple[FixedAssetRow, ...] = ()

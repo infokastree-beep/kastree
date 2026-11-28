@@ -44,6 +44,8 @@ _OPTIONAL_FOR_SMALL_ENTITY = frozenset(
     {_TAXATION_NOTE, _STOCKS_CARRYING_AMOUNT, _DEFINED_CONTRIBUTION_PENSION}
 )
 _POSTED_CHARGES = frozenset({_DEFINED_CONTRIBUTION_PENSION})
+_CONTROLLING_PARTY = "controlling_party"
+_NAME_LIMIT = 120
 _CENTS = Decimal("0.01")
 
 _COMMITMENT_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
@@ -91,6 +93,7 @@ class NoteLibrary:
     omitted: tuple[str, ...]
     added: tuple[str, ...]
     amounts: tuple[tuple[str, Decimal], ...] = ()
+    names: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -122,6 +125,7 @@ class LibraryRow:
     note_class: str
     note_class_label: str
     posted_amount: str | None = None
+    posted_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -145,18 +149,28 @@ def parse_note_library(raw: object) -> NoteLibrary:
         return NoteLibrary((), ())
     if not isinstance(raw, dict):
         raise LibraryRejected("note library is unreadable")
-    if set(raw) - {"omitted", "added", "amounts"}:
+    if set(raw) - {"omitted", "added", "amounts", "names"}:
         raise LibraryRejected("note library is unreadable")
     omitted = _id_list(raw.get("omitted", []))
     added = _id_list(raw.get("added", []))
     if set(omitted) & set(added):
         raise LibraryRejected("note library is unreadable")
-    return NoteLibrary(tuple(omitted), tuple(added), _amounts(raw.get("amounts")))
+    return NoteLibrary(
+        tuple(omitted),
+        tuple(added),
+        _amounts(raw.get("amounts")),
+        _names(raw.get("names")),
+    )
 
 
 def to_storage(library: NoteLibrary) -> dict[str, object] | None:
     """NULL when the preparer has neither omitted nor added a block."""
-    if not library.omitted and not library.added and not library.amounts:
+    if (
+        not library.omitted
+        and not library.added
+        and not library.amounts
+        and not library.names
+    ):
         return None
     stored: dict[str, object] = {
         "omitted": list(library.omitted),
@@ -166,6 +180,8 @@ def to_storage(library: NoteLibrary) -> dict[str, object] | None:
         stored["amounts"] = {
             block_id: format(amount, "f") for block_id, amount in library.amounts
         }
+    if library.names:
+        stored["names"] = {key: value for key, value in library.names}
     return stored
 
 
@@ -199,6 +215,32 @@ def record_posted_charge(
         raise LibraryRejected("add the note before recording the charge")
     added = apply_library_action(library, block_id=block_id, action="add", ctx=ctx)
     return _with_amount(added, block_id, parsed)
+
+
+def controlling_party_name(library: NoteLibrary) -> str | None:
+    """The recorded name. None means the nil, which is the directors."""
+    for key, name in library.names:
+        if key == _CONTROLLING_PARTY:
+            return name
+    return None
+
+
+def controlling_party_sentence(library: NoteLibrary) -> str:
+    """One sentence on the related-party note. A blank name is the nil.
+
+    The wording is researched (public source). It is not a reviewer sign-off.
+    1AD.51 stays on that note and is not cited in this sentence.
+    """
+    name = controlling_party_name(library)
+    if name is None:
+        return "The controlling party is the directors."
+    return f"The controlling party is {name}."
+
+
+def record_controlling_party(library: NoteLibrary, name: str) -> NoteLibrary:
+    """Store a name, or clear it. Clearing restores the directors nil."""
+    parsed = _parse_party_name(name)
+    return _with_name(library, _CONTROLLING_PARTY, parsed)
 
 
 def present_rows(
@@ -252,7 +294,9 @@ def apply_library_action(
     amounts = library.amounts
     if action == "remove":
         amounts = tuple(pair for pair in amounts if pair[0] != block_id)
-    return NoteLibrary(tuple(sorted(omitted)), tuple(sorted(added)), amounts)
+    return NoteLibrary(
+        tuple(sorted(omitted)), tuple(sorted(added)), amounts, library.names
+    )
 
 
 def library_notices(
@@ -437,6 +481,9 @@ def _row(
         note_class=spec.note_class,
         note_class_label=class_label(spec.note_class),
         posted_amount=None if charge is None else format(charge, "f"),
+        posted_name=(
+            controlling_party_name(library) if spec.block_id == _RELATED_PARTY else None
+        ),
     )
 
 
@@ -573,7 +620,14 @@ def _with_amount(library: NoteLibrary, block_id: str, amount: Decimal) -> NoteLi
         library.omitted,
         library.added,
         tuple(sorted((*kept, (block_id, amount)))),
+        library.names,
     )
+
+
+def _with_name(library: NoteLibrary, key: str, name: str | None) -> NoteLibrary:
+    kept = tuple(pair for pair in library.names if pair[0] != key)
+    names = kept if name is None else tuple(sorted((*kept, (key, name))))
+    return NoteLibrary(library.omitted, library.added, library.amounts, names)
 
 
 def _amounts(raw: object) -> tuple[tuple[str, Decimal], ...]:
@@ -621,6 +675,31 @@ def _parse_posted_amount(value: str) -> Decimal:
     if cents != amount:
         raise LibraryRejected("posted charge must be in cents")
     return cents
+
+
+def _names(raw: object) -> tuple[tuple[str, str], ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, dict):
+        raise LibraryRejected("note library is unreadable")
+    parsed: list[tuple[str, str]] = []
+    for key, value in raw.items():
+        if key != _CONTROLLING_PARTY or not isinstance(value, str):
+            raise LibraryRejected("note library is unreadable")
+        name = _parse_party_name(value)
+        if name is None:
+            raise LibraryRejected("note library is unreadable")
+        parsed.append((key, name))
+    return tuple(sorted(parsed))
+
+
+def _parse_party_name(value: str) -> str | None:
+    text = value.strip()
+    if not text:
+        return None
+    if any(ord(char) < 32 for char in text) or len(text) > _NAME_LIMIT:
+        raise LibraryRejected("controlling party name cannot be stored")
+    return text
 
 
 def _id_list(raw: object) -> list[str]:

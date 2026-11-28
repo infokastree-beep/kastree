@@ -17,6 +17,7 @@ export function NotesLibrary({
     blockId: string,
     action: "omit" | "restore" | "add" | "remove",
     amount?: string,
+    name?: string,
   ) => Promise<void>;
 }) {
   const locked = busy || !canEdit;
@@ -47,6 +48,15 @@ export function NotesLibrary({
                   {row.title}
                 </p>
                 <p className="text-sm text-ink-secondary">{row.sentence}</p>
+                {row.block_id === "N7_RPT" ? (
+                  <ControllingParty
+                    posted={row.posted_name ?? ""}
+                    locked={locked}
+                    onSave={(party) => {
+                      void onAction(row.block_id, "add", undefined, party);
+                    }}
+                  />
+                ) : null}
                 {row.block_id === "defined_contribution_pension" &&
                 (row.can_add || row.can_remove) ? (
                   <PensionCharge
@@ -107,6 +117,45 @@ export function NotesLibrary({
         </section>
       ))}
     </section>
+  );
+}
+
+function ControllingParty({
+  posted,
+  locked,
+  onSave,
+}: {
+  posted: string;
+  locked: boolean;
+  onSave: (name: string) => void;
+}) {
+  const [name, setName] = useState(posted);
+  useEffect(() => {
+    setName(posted);
+  }, [posted]);
+  return (
+    <div className="space-y-2">
+      <label className="block text-sm text-ink" htmlFor="controlling-party-name">
+        Controlling party
+        <input
+          id="controlling-party-name"
+          disabled={locked}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          className="mt-1 block w-full max-w-md rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-ink disabled:opacity-50"
+          data-testid="controlling-party-name"
+        />
+      </label>
+      <p className="text-sm text-ink-secondary">Leave blank for the directors.</p>
+      <button
+        type="button"
+        disabled={locked}
+        className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
+        onClick={() => onSave(name)}
+      >
+        Save the name
+      </button>
+    </div>
   );
 }
 

@@ -25,6 +25,7 @@ export type NoteLibraryRow = {
   note_class: string;
   note_class_label: string;
   posted_amount?: string | null;
+  posted_name?: string | null;
 };
 
 export function reasonSentence(

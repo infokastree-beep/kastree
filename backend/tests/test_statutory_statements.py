@@ -982,6 +982,43 @@ def test_defined_contribution_pension_stays_off_until_the_charge_is_posted() -> 
     assert document.added_blocks == ("defined_contribution_pension",)
 
 
+def test_controlling_party_keeps_the_note_and_prints_nil_or_a_name() -> None:
+    """Required sentence on note 7. A blank name is the directors."""
+    quiet = _golden()
+    unanswered = next(note for note in quiet.notes if note.code == "N7_RPT")
+    assert unanswered.body == "[related party transactions not recorded]"
+    assert "controlling party" not in unanswered.body
+    assert quiet.net_assets == Decimal("455812.00")
+    assert quiet.profit == Decimal("157650.00")
+
+    nil = _golden(disclosure_flags={"RPT_EXISTS": True, "DIRECTORS_EXIST": True})
+    nil_note = next(note for note in nil.notes if note.code == "N7_RPT")
+    assert "The controlling party is the directors." in nil_note.body
+    assert "Companies Act 2014" in nil_note.body
+    assert "1AD" not in nil_note.body
+    assert nil.net_assets == Decimal("455812.00")
+    assert nil.profit == Decimal("157650.00")
+
+    named = _golden(
+        disclosure_flags={"RPT_EXISTS": True, "DIRECTORS_EXIST": True},
+        note_library={
+            "omitted": [],
+            "added": [],
+            "names": {"controlling_party": "Northwind Holdings Limited"},
+        },
+    )
+    body = next(note for note in named.notes if note.code == "N7_RPT").body
+    assert "The controlling party is Northwind Holdings Limited." in body
+    assert "The controlling party is the directors." not in body
+    assert named.net_assets == Decimal("455812.00")
+    assert named.profit == Decimal("157650.00")
+
+    declined = _golden(disclosure_flags={"RPT_EXISTS": False, "DIRECTORS_EXIST": False})
+    assert "N7_RPT" not in {note.code for note in declined.notes}
+    assert declined.net_assets == Decimal("455812.00")
+    assert declined.profit == Decimal("157650.00")
+
+
 def test_stocks_carrying_amount_stays_off_and_ties_to_the_face() -> None:
     """Optional line under the stocks policy. The amount is the face amount."""
     from app.services.statutory_display import format_whole
