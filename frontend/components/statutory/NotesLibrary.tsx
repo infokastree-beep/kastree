@@ -70,6 +70,18 @@ export function NotesLibrary({
                     }}
                   />
                 ) : null}
+                {row.block_id === "provisions_other_than_tax" &&
+                (row.can_add || row.can_remove) ? (
+                  <ProvisionsNote
+                    posted={row.posted_amount ?? ""}
+                    particular={row.posted_name ?? ""}
+                    locked={locked}
+                    alreadyAdded={row.can_remove}
+                    onSave={(amount, text) => {
+                      void onAction(row.block_id, "add", amount, undefined, text);
+                    }}
+                  />
+                ) : null}
                 {row.block_id === "defined_contribution_pension" &&
                 (row.can_add || row.can_remove) ? (
                   <PensionCharge
@@ -104,7 +116,8 @@ export function NotesLibrary({
                   ) : null}
                   {row.can_add &&
                   row.block_id !== "defined_contribution_pension" &&
-                  row.block_id !== "government_grant" ? (
+                  row.block_id !== "government_grant" &&
+                  row.block_id !== "provisions_other_than_tax" ? (
                     <button
                       type="button"
                       disabled={locked}
@@ -227,6 +240,66 @@ function GovernmentGrant({
         onClick={() => onSave(amount, text)}
       >
         {alreadyAdded ? "Save the grant" : "Add this block"}
+      </button>
+    </div>
+  );
+}
+
+function ProvisionsNote({
+  posted,
+  particular,
+  locked,
+  alreadyAdded,
+  onSave,
+}: {
+  posted: string;
+  particular: string;
+  locked: boolean;
+  alreadyAdded: boolean;
+  onSave: (amount: string, particular: string) => void;
+}) {
+  const [amount, setAmount] = useState(posted);
+  const [text, setText] = useState(particular);
+  useEffect(() => {
+    setAmount(posted);
+    setText(particular);
+  }, [posted, particular]);
+  return (
+    <div className="space-y-2">
+      <label className="block text-sm text-ink" htmlFor="provisions-amount">
+        Provision for the period
+        <input
+          id="provisions-amount"
+          inputMode="decimal"
+          disabled={locked}
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          className="mt-1 block w-full max-w-xs rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-ink disabled:opacity-50"
+          data-testid="provisions-amount"
+        />
+      </label>
+      <label className="block text-sm text-ink" htmlFor="provisions-particular">
+        Particular
+        <input
+          id="provisions-particular"
+          disabled={locked}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className="mt-1 block w-full max-w-md rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-ink disabled:opacity-50"
+          data-testid="provisions-particular"
+        />
+      </label>
+      <p className="text-sm text-ink-secondary">
+        The provision the practice has posted. Kastree does not calculate it.
+        When a provisions line is on the face, this amount must be that line.
+      </p>
+      <button
+        type="button"
+        disabled={locked || (alreadyAdded && amount.trim() === "")}
+        className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
+        onClick={() => onSave(amount, text)}
+      >
+        {alreadyAdded ? "Save the provision" : "Add this block"}
       </button>
     </div>
   );

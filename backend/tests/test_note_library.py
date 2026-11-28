@@ -315,6 +315,55 @@ def test_government_grant_is_optional_and_defaults_off() -> None:
         )
 
 
+def test_provisions_are_optional_and_default_off() -> None:
+    from app.services.note_library import (
+        LibraryRejected,
+        NoteLibrary,
+        _catalogue,
+        _sentence,
+        apply_library_action,
+        parse_note_library,
+        record_amount_and_particular,
+    )
+
+    spec = next(
+        row for row in _catalogue() if row.block_id == "provisions_other_than_tax"
+    )
+    assert spec.title == "Provisions other than tax"
+    empty = NoteLibrary((), ())
+    sentence = _sentence(spec, "disclosure_no", {})
+    assert "optional for a small entity" in sentence
+    assert "provisions_other_than_tax" not in sentence
+    assert "£" not in sentence and "€" not in sentence
+    recorded = record_amount_and_particular(
+        empty,
+        block_id="provisions_other_than_tax",
+        action="add",
+        ctx=_ANSWERED_NO,
+        amount="2,000.00",
+        particular="Warranty provision.",
+    )
+    assert recorded.added == ("provisions_other_than_tax",)
+    assert recorded.amounts == (("provisions_other_than_tax", Decimal("2000.00")),)
+    assert recorded.names == (("provisions_other_than_tax", "Warranty provision."),)
+    removed = apply_library_action(
+        recorded,
+        block_id="provisions_other_than_tax",
+        action="remove",
+        ctx=_ANSWERED_NO,
+    )
+    assert removed.amounts == ()
+    assert removed.names == ()
+    with pytest.raises(LibraryRejected, match="unreadable"):
+        parse_note_library(
+            {
+                "omitted": [],
+                "added": [],
+                "amounts": {"provisions_other_than_tax": 1.25},
+            }
+        )
+
+
 def test_null_library_keeps_the_golden_notes_and_figures() -> None:
     document = _golden()
     assert document.net_assets == Decimal("455812.00")

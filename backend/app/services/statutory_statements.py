@@ -1595,6 +1595,63 @@ def _with_government_grant_note(
     )
 
 
+def _with_provisions_note(
+    notes: tuple[StatementNote, ...],
+    note_numbers: dict[str, int],
+    *,
+    library: NoteLibrary,
+    sofp: tuple[StatementRow, ...],
+) -> tuple[tuple[StatementNote, ...], dict[str, int]]:
+    """Optional provisions note. It stays off until a provision is posted.
+
+    The amount is the figure the practice recorded. It is not calculated.
+    When Provisions for liabilities is on the face, the posted amount is
+    printed only when it is the same amount. A particular is printed only
+    when the practice has written one. The wording is researched (public
+    source). It is not a reviewer sign-off.
+    """
+    if "provisions_other_than_tax" not in library.added:
+        return notes, note_numbers
+    amount = posted_charge(library, "provisions_other_than_tax")
+    if amount is None:
+        return notes, note_numbers
+    face = _face_amount_row(sofp, "Provisions for liabilities")
+    face_amount = None if face is None else face.current
+    if face_amount is not None and abs(face_amount) > Decimal("0.01"):
+        if abs(abs(amount) - abs(face_amount)) > Decimal("0.01"):
+            body = (
+                "The posted provision does not agree with "
+                "the provisions line on the face."
+            )
+        else:
+            body = (
+                "The provision at the balance sheet date is "
+                f"{format_whole(abs(face_amount))}."
+            )
+    else:
+        body = f"The provision posted for the period is {format_whole(amount)}."
+    for key, text in library.names:
+        if key == "provisions_other_than_tax":
+            body = f"{body}\n\n{text}"
+    number = len(notes) + 1
+    code = "N14_PROVISIONS"
+    numbered = dict(note_numbers)
+    numbered[code] = number
+    return (
+        notes
+        + (
+            StatementNote(
+                code=code,
+                title=f"{number}. Provisions other than tax",
+                body=body,
+                lines=(),
+                fa_rows=(),
+            ),
+        ),
+        numbered,
+    )
+
+
 def _note_view(note: StatementNote, *, comparative: bool) -> dict[str, object]:
     """Heading, intro, and a short table are marked so the PDF keeps them together."""
     lines = [
@@ -2000,6 +2057,12 @@ def _render_draft(
         notes,
         note_numbers,
         library=library,
+    )
+    notes, note_numbers = _with_provisions_note(
+        notes,
+        note_numbers,
+        library=library,
+        sofp=sofp_rows,
     )
     omitted_blocks, added_blocks = effective_ids(ctx, library)
     checks = tuple(report.checks) + library_notices(ctx, library)

@@ -1066,6 +1066,94 @@ def test_government_grant_stays_off_until_the_amount_is_posted() -> None:
     assert "Capital grant for the workshop roof." in named.html
 
 
+def test_provisions_note_stays_off_and_ties_to_the_face() -> None:
+    """Optional note. A face line is printed only when the posted amount is that line."""
+    from app.services.statutory_display import format_whole
+
+    off = _golden()
+    assert "N14_PROVISIONS" not in {note.code for note in off.notes}
+    assert off.net_assets == Decimal("455812.00")
+    assert off.profit == Decimal("157650.00")
+
+    added = _golden(
+        note_library={"omitted": [], "added": ["provisions_other_than_tax"]}
+    )
+    assert "N14_PROVISIONS" not in {note.code for note in added.notes}
+
+    posted = _golden(
+        note_library={
+            "omitted": [],
+            "added": ["provisions_other_than_tax"],
+            "amounts": {"provisions_other_than_tax": "2500.00"},
+            "names": {"provisions_other_than_tax": "Warranty provision."},
+        }
+    )
+    quiet = next(item for item in posted.notes if item.code == "N14_PROVISIONS")
+    assert quiet.body == (
+        "The provision posted for the period is 2,500.\n\nWarranty provision."
+    )
+    assert "1AD" not in quiet.body
+    assert "£" not in quiet.body and "€" not in quiet.body
+    assert posted.net_assets == Decimal("455812.00")
+    assert posted.profit == Decimal("157650.00")
+
+    shifted = []
+    for code, name, debit, credit in _TB:
+        if code == "2210":
+            credit -= 2000
+        shifted.append((code, name, debit, credit))
+    shifted.append(("3300", "Provisions", 0, 2000))
+    mappings = dict(_MAPPINGS)
+    mappings["3300"] = "PROVISIONS"
+
+    def _render(amount: str) -> StatutoryStatements:
+        return build_statutory_statements(
+            prior_year_validated=True,
+            tb_lines=_lines(tuple(shifted)),
+            mappings=mappings,
+            prior_retained_earnings=Decimal("-322062.00"),
+            prior_canonical={
+                "FA_PLANT_COST": Decimal("111400.00"),
+                "RETAINED_EARNINGS": Decimal("-322062.00"),
+            },
+            fa_register=_FA_REGISTER,
+            entity=_entity(),
+            period_start="2025-01-01",
+            period_end="2025-12-31",
+            note_library={
+                "omitted": [],
+                "added": ["provisions_other_than_tax"],
+                "amounts": {"provisions_other_than_tax": amount},
+            },
+        )
+
+    tied = _render("2000.00")
+    face = next(row for row in tied.sofp if row.label == "Provisions for liabilities")
+    assert face.current == Decimal("-2000.00")
+    tied_note = next(item for item in tied.notes if item.code == "N14_PROVISIONS")
+    assert tied_note.body == (
+        "The provision at the balance sheet date is "
+        f"{format_whole(abs(face.current))}."
+    )
+    assert tied.net_assets == Decimal("455812.00")
+    assert tied.profit == Decimal("157650.00")
+    assert tied.html is not None
+    assert "(2,000)" in tied.html
+    assert "The provision at the balance sheet date is 2,000." in tied.html
+
+    mismatch = _render("1500.00")
+    mismatch_note = next(
+        item for item in mismatch.notes if item.code == "N14_PROVISIONS"
+    )
+    assert mismatch_note.body == (
+        "The posted provision does not agree with the provisions line on the face."
+    )
+    assert "1,500" not in mismatch_note.body
+    assert "2,000" not in mismatch_note.body
+    assert mismatch.net_assets == Decimal("455812.00")
+    assert mismatch.profit == Decimal("157650.00")
+
+
 def test_stocks_carrying_amount_stays_off_and_ties_to_the_face() -> None:
     """Optional line under the stocks policy. The amount is the face amount."""
     from app.services.statutory_display import format_whole
