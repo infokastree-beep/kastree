@@ -1019,6 +1019,53 @@ def test_controlling_party_keeps_the_note_and_prints_nil_or_a_name() -> None:
     assert declined.profit == Decimal("157650.00")
 
 
+def test_government_grant_stays_off_until_the_amount_is_posted() -> None:
+    """Optional note. The amount is posted. A particular is printed when written."""
+    from app.services.statutory_display import format_whole
+
+    off = _golden()
+    assert "N13_GOVERNMENT_GRANTS" not in {note.code for note in off.notes}
+    assert off.net_assets == Decimal("455812.00")
+    assert off.profit == Decimal("157650.00")
+
+    added = _golden(note_library={"omitted": [], "added": ["government_grant"]})
+    assert "N13_GOVERNMENT_GRANTS" not in {note.code for note in added.notes}
+
+    amount_only = _golden(
+        note_library={
+            "omitted": [],
+            "added": ["government_grant"],
+            "amounts": {"government_grant": "2500.00"},
+        }
+    )
+    note = next(
+        item for item in amount_only.notes if item.code == "N13_GOVERNMENT_GRANTS"
+    )
+    assert format_whole(Decimal("2500.00")) in note.body
+    assert note.body == "The government grant posted for the period is 2,500."
+    assert "1AD" not in note.body
+    assert "£" not in note.body and "€" not in note.body
+    assert amount_only.net_assets == Decimal("455812.00")
+    assert amount_only.profit == Decimal("157650.00")
+
+    named = _golden(
+        note_library={
+            "omitted": [],
+            "added": ["government_grant"],
+            "amounts": {"government_grant": "2500.00"},
+            "names": {"government_grant": "Capital grant for the workshop roof."},
+        }
+    )
+    body = next(
+        item for item in named.notes if item.code == "N13_GOVERNMENT_GRANTS"
+    ).body
+    assert "Capital grant for the workshop roof." in body
+    assert named.net_assets == Decimal("455812.00")
+    assert named.profit == Decimal("157650.00")
+    assert named.html is not None
+    assert "Capital grant for the workshop roof." in named.html
+
+
 def test_stocks_carrying_amount_stays_off_and_ties_to_the_face() -> None:
     """Optional line under the stocks policy. The amount is the face amount."""
     from app.services.statutory_display import format_whole

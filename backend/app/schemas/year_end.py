@@ -715,6 +715,7 @@ class NoteLibraryRequest(BaseModel):
     action: Literal["omit", "restore", "add", "remove"]
     amount: str | None = Field(default=None, max_length=32)
     name: str | None = Field(default=None, max_length=120)
+    particular: str | None = Field(default=None, max_length=240)
 
 
 class NoteLibraryMutationResponse(BaseModel):

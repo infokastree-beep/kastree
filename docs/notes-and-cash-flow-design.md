@@ -11,7 +11,10 @@ does not calculate that charge. The retirement-benefit commitment note
 is unchanged. The controlling party (rank 5) is one sentence on the
 related-party note. A blank name prints “the directors”. A recorded name
 prints that name. The note still appears on the same answers as before.
-The other rows in this note are not built. Wording drawn from a
+Government grants (rank 6) are optional for a small entity and stay out
+until the practice adds the note and posts the grant. Kastree does not
+calculate the grant. A short particular is printed only when the practice
+has written one. The other rows in this note are not built. Wording drawn from a
 public source stays "researched (public source)".
 That is not a reviewer sign-off. The workspace label stays "source not
 confirmed". The banner stays "Statutory wording not yet reviewed by a

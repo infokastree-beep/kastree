@@ -37,6 +37,7 @@ from app.services.note_library import (
     parse_note_library,
     present_rows,
     record_controlling_party,
+    record_government_grant,
     record_posted_charge,
     to_storage,
 )
@@ -905,6 +906,7 @@ async def set_note_block(
     action: Literal["omit", "restore", "add", "remove"],
     amount: str | None = None,
     name: str | None = None,
+    particular: str | None = None,
 ) -> dict[str, object]:
     draft = await _draft_for_update(
         session, org_id=org_id, year_end=year_end, draft_id=draft_id
@@ -918,7 +920,17 @@ async def set_note_block(
     )
     library = parse_note_library(draft.note_library)
     try:
-        if name is not None:
+        if block_id == "government_grant" and (
+            (amount is not None and amount.strip() != "") or particular is not None
+        ):
+            updated = record_government_grant(
+                library,
+                action=action,
+                ctx=context,
+                amount=amount,
+                particular=particular,
+            )
+        elif name is not None:
             if block_id != "N7_RPT":
                 raise LibraryRejected("this note has no controlling party")
             updated = record_controlling_party(library, name)
@@ -940,9 +952,15 @@ async def set_note_block(
     except LibraryRejected as exc:
         raise DraftRejected(exc.detail, 422) from exc
     draft.note_library = to_storage(updated)
-    logged = (
-        "controlling_party_recorded" if name is not None else _LIBRARY_AUDIT[action]
+    grant_recorded = block_id == "government_grant" and (
+        (amount is not None and amount.strip() != "") or particular is not None
     )
+    if name is not None and block_id == "N7_RPT":
+        logged = "controlling_party_recorded"
+    elif grant_recorded:
+        logged = "government_grant_recorded"
+    else:
+        logged = _LIBRARY_AUDIT[action]
     await append_audit_log(
         session,
         org_id=org_id,
