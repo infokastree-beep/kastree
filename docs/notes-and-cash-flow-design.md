@@ -25,7 +25,11 @@ the practice adds the note and posts the amount. Kastree does not calculate
 deferred tax. The taxation policy is unchanged.
 Fair-value designation (rank 9) keeps the existing yes. A Yes prints a
 block on the debtors note. A blank particular with that Yes blocks FINAL.
-A No leaves the debtors note unchanged. The other rows in this
+A No leaves the debtors note unchanged.
+More than one statement line (rank 10) keeps the existing yes. A Yes prints
+each recorded line and its particular on the note that owns that face line.
+Each amount must be that face line. A Yes that does not tie blocks FINAL
+and prints no amount. A No leaves the notes unchanged. The other rows in this
 note are not built. Wording drawn from a
 public source stays "researched (public source)".
 That is not a reviewer sign-off. The workspace label stays "source not

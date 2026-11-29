@@ -106,11 +106,21 @@ class LibraryRejected(Exception):
 
 
 @dataclass(frozen=True)
+class LineSplit:
+    """One face line in a breakdown. The amount is the practice's figure."""
+
+    line: str
+    amount: Decimal
+    particular: str
+
+
+@dataclass(frozen=True)
 class NoteLibrary:
     omitted: tuple[str, ...]
     added: tuple[str, ...]
     amounts: tuple[tuple[str, Decimal], ...] = ()
     names: tuple[tuple[str, str], ...] = ()
+    splits: tuple[LineSplit, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -166,7 +176,7 @@ def parse_note_library(raw: object) -> NoteLibrary:
         return NoteLibrary((), ())
     if not isinstance(raw, dict):
         raise LibraryRejected("note library is unreadable")
-    if set(raw) - {"omitted", "added", "amounts", "names"}:
+    if set(raw) - {"omitted", "added", "amounts", "names", "splits"}:
         raise LibraryRejected("note library is unreadable")
     omitted = _id_list(raw.get("omitted", []))
     added = _id_list(raw.get("added", []))
@@ -177,6 +187,7 @@ def parse_note_library(raw: object) -> NoteLibrary:
         tuple(added),
         _amounts(raw.get("amounts")),
         _names(raw.get("names")),
+        _splits(raw.get("splits")),
     )
 
 
@@ -187,6 +198,7 @@ def to_storage(library: NoteLibrary) -> dict[str, object] | None:
         and not library.added
         and not library.amounts
         and not library.names
+        and not library.splits
     ):
         return None
     stored: dict[str, object] = {
@@ -199,6 +211,15 @@ def to_storage(library: NoteLibrary) -> dict[str, object] | None:
         }
     if library.names:
         stored["names"] = {key: value for key, value in library.names}
+    if library.splits:
+        stored["splits"] = [
+            {
+                "line": split.line,
+                "amount": format(split.amount, "f"),
+                "particular": split.particular,
+            }
+            for split in library.splits
+        ]
     return stored
 
 
@@ -360,6 +381,95 @@ def fair_value_designation_check(
     )
 
 
+def record_line_splits(library: NoteLibrary, raw: object) -> NoteLibrary:
+    """Replace the breakdown. An empty list clears it."""
+    return NoteLibrary(
+        library.omitted,
+        library.added,
+        library.amounts,
+        library.names,
+        _splits(raw),
+    )
+
+
+def line_splits_agree(
+    splits: tuple[LineSplit, ...],
+    face: Mapping[str, Decimal],
+) -> bool:
+    """At least two lines, and each amount is that face line."""
+    if len(splits) < 2:
+        return False
+    for split in splits:
+        amount = face.get(split.line)
+        if amount is None:
+            return False
+        if abs(abs(split.amount) - abs(amount)) > Decimal("0.01"):
+            return False
+    return True
+
+
+def statement_line_check(
+    flags: Mapping[str, bool] | None,
+    library: NoteLibrary,
+    face: Mapping[str, Decimal],
+) -> ReconciliationCheck | None:
+    """A Yes whose breakdown does not tie blocks FINAL. Any other answer is quiet."""
+    if flags is None or flags.get("MULTI_ITEM_ASSET") is not True:
+        return None
+    agreed = line_splits_agree(library.splits, face)
+    return ReconciliationCheck(
+        code="V-CO-045",
+        severity="WARNING",
+        passed=agreed,
+        message=(
+            "The statement-line breakdown agrees with the face."
+            if agreed
+            else (
+                "The statement-line breakdown has not been recorded, "
+                "or it does not agree with the face."
+            )
+        ),
+    )
+
+
+def statement_line_paragraph(
+    note_code: str,
+    library: NoteLibrary,
+    *,
+    face: Mapping[str, Decimal],
+    designated: bool,
+    note_for_line: Mapping[str, str],
+) -> str | None:
+    """Line-level breakdown on the note that owns each face line.
+
+    A No leaves the note unchanged. A Yes that does not tie prints the
+    placeholder on the debtors note only, with no amount.
+    """
+    if not designated:
+        return None
+    if not line_splits_agree(library.splits, face):
+        if note_code == "N3_DEBTORS":
+            return (
+                "More than one statement line\n"
+                "[statement line breakdown not recorded]"
+            )
+        return None
+    owned = [
+        split
+        for split in library.splits
+        if note_for_line.get(split.line, "N3_DEBTORS") == note_code
+    ]
+    if not owned:
+        return None
+    from app.services.statutory_display import format_whole
+
+    lines = ["More than one statement line"]
+    for split in owned:
+        lines.append(f"{split.line}: {format_whole(face[split.line])}")
+        lines.append(split.particular)
+    return "\n".join(lines)
+
+
 def controlling_party_sentence(library: NoteLibrary) -> str:
     """One sentence on the related-party note. A blank name is the nil.
 
@@ -431,7 +541,13 @@ def apply_library_action(
     if action == "remove":
         amounts = tuple(pair for pair in amounts if pair[0] != block_id)
         names = tuple(pair for pair in names if pair[0] != block_id)
-    return NoteLibrary(tuple(sorted(omitted)), tuple(sorted(added)), amounts, names)
+    return NoteLibrary(
+        tuple(sorted(omitted)),
+        tuple(sorted(added)),
+        amounts,
+        names,
+        library.splits,
+    )
 
 
 def library_notices(
@@ -754,13 +870,16 @@ def _with_amount(library: NoteLibrary, block_id: str, amount: Decimal) -> NoteLi
         library.added,
         tuple(sorted((*kept, (block_id, amount)))),
         library.names,
+        library.splits,
     )
 
 
 def _with_name(library: NoteLibrary, key: str, name: str | None) -> NoteLibrary:
     kept = tuple(pair for pair in library.names if pair[0] != key)
     names = kept if name is None else tuple(sorted((*kept, (key, name))))
-    return NoteLibrary(library.omitted, library.added, library.amounts, names)
+    return NoteLibrary(
+        library.omitted, library.added, library.amounts, names, library.splits
+    )
 
 
 def _amounts(raw: object) -> tuple[tuple[str, Decimal], ...]:
@@ -808,6 +927,43 @@ def _parse_posted_amount(value: str) -> Decimal:
     if cents != amount:
         raise LibraryRejected("posted charge must be in cents")
     return cents
+
+
+def _splits(raw: object) -> tuple[LineSplit, ...]:
+    """A breakdown of face lines. Floats are refused. A blank list is empty."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or len(raw) > 8:
+        raise LibraryRejected("note library is unreadable")
+    parsed: list[LineSplit] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict) or set(item) - {"line", "amount", "particular"}:
+            raise LibraryRejected("note library is unreadable")
+        line = item.get("line")
+        if not isinstance(line, str):
+            raise LibraryRejected("note library is unreadable")
+        label = line.strip()
+        if not label or len(label) > 80 or label in seen:
+            raise LibraryRejected("note library is unreadable")
+        seen.add(label)
+        amount_raw = item.get("amount")
+        if isinstance(amount_raw, bool) or isinstance(amount_raw, float):
+            raise LibraryRejected("note library is unreadable")
+        if isinstance(amount_raw, int):
+            amount_text = str(amount_raw)
+        elif isinstance(amount_raw, str):
+            amount_text = amount_raw
+        else:
+            raise LibraryRejected("note library is unreadable")
+        particular = item.get("particular")
+        if not isinstance(particular, str):
+            raise LibraryRejected("note library is unreadable")
+        text = _parse_party_name(particular, limit=_PARTICULAR_LIMIT)
+        if text is None:
+            raise LibraryRejected("each line needs a particular")
+        parsed.append(LineSplit(label, _parse_posted_amount(amount_text), text))
+    return tuple(parsed)
 
 
 def _names(raw: object) -> tuple[tuple[str, str], ...]:

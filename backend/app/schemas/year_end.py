@@ -699,12 +699,21 @@ class NoteLibraryRowOut(BaseModel):
     posted_name: str | None = None
 
 
+class StatementLineSplit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    line: str = Field(min_length=1, max_length=80)
+    amount: str = Field(min_length=1, max_length=32)
+    particular: str = Field(min_length=1, max_length=240)
+
+
 class NoteLibraryResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     draft_id: uuid.UUID
     row_version: int
     rows: list[NoteLibraryRowOut]
+    splits: list[StatementLineSplit] = Field(default_factory=list)
 
 
 class NoteLibraryRequest(BaseModel):
@@ -716,6 +725,7 @@ class NoteLibraryRequest(BaseModel):
     amount: str | None = Field(default=None, max_length=32)
     name: str | None = Field(default=None, max_length=120)
     particular: str | None = Field(default=None, max_length=240)
+    splits: list[StatementLineSplit] | None = Field(default=None, max_length=8)
 
 
 class NoteLibraryMutationResponse(BaseModel):

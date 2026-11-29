@@ -2734,6 +2734,11 @@ async def post_draft_note_library(
             amount=body.amount,
             name=body.name,
             particular=body.particular,
+            splits=(
+                None
+                if body.splits is None
+                else [item.model_dump() for item in body.splits]
+            ),
         )
     except DraftRejected as exc:
         raise _draft_error(exc) from exc

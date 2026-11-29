@@ -37,7 +37,7 @@ import {
 } from "@/components/statutory/ReportSetupForm";
 import { DisclosureGroups } from "@/components/statutory/DisclosureGroups";
 import { NotesLibrary } from "@/components/statutory/NotesLibrary";
-import type { NoteLibraryRow } from "@/lib/note-library";
+import type { NoteLibraryRow, StatementLineSplit } from "@/lib/note-library";
 import { FinaliseDraft } from "@/components/statutory/FinaliseDraft";
 import { KeyFiguresCard } from "@/components/statutory/KeyFiguresCard";
 import { ReviewChecks } from "@/components/statutory/ReviewChecks";
@@ -433,7 +433,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
   const notesQuery = useQuery({
     queryKey: ["draft-notes", yearEndId, draft?.draft_id],
     queryFn: () =>
-      apiFetch<{ rows: NoteLibraryRow[] }>(
+      apiFetch<{ rows: NoteLibraryRow[]; splits?: StatementLineSplit[] }>(
         `/year-ends/${yearEndId}/drafts/${draft?.draft_id}/notes`,
         { getToken },
       ),
@@ -706,6 +706,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
     amount?: string,
     name?: string,
     particular?: string,
+    splits?: readonly StatementLineSplit[],
   ): Promise<void> {
     if (!draft || !dashboard) {
       return;
@@ -725,6 +726,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
             ...(amount !== undefined ? { amount } : {}),
             ...(name !== undefined ? { name } : {}),
             ...(particular !== undefined ? { particular } : {}),
+            ...(splits !== undefined ? { splits } : {}),
           }),
         },
       );
@@ -1400,6 +1402,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       {sectionId === "notes" && notesQuery.data ? (
         <NotesLibrary
           rows={notesQuery.data.rows}
+          splits={notesQuery.data.splits ?? []}
           canEdit={Boolean(canEditDetails && writable)}
           busy={busy !== null}
           onAction={changeNoteBlock}
