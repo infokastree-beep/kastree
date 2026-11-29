@@ -37,8 +37,10 @@ from app.services.note_library import (
     apply_library_action,
     parse_note_library,
     present_rows,
+    combined_format_check,
     fair_value_designation_check,
     record_amount_and_particular,
+    record_combined_format,
     record_line_splits,
     record_controlling_party,
     record_fair_value_designation,
@@ -473,6 +475,21 @@ def _fair_value_checks(
     return (check,)
 
 
+def _combined_format_checks(
+    draft: DraftVersion,
+    flags: Mapping[str, bool],
+) -> tuple[ReconciliationCheck, ...]:
+    """Yes with a blank particular blocks FINAL. A bad library is treated as blank."""
+    try:
+        library = parse_note_library(draft.note_library)
+    except LibraryRejected:
+        library = parse_note_library(None)
+    check = combined_format_check(flags, library)
+    if check is None:
+        return ()
+    return (check,)
+
+
 def _statement_line_checks(
     draft: DraftVersion,
     flags: Mapping[str, bool],
@@ -612,6 +629,7 @@ async def dashboard_for_draft(
         )
         checks.extend(_fair_value_checks(draft, flags))
         checks.extend(_statement_line_checks(draft, flags, document.sofp))
+        checks.extend(_combined_format_checks(draft, flags))
         currency = company.functional_currency or "GBP"
     checks.extend(unbuilt_section_notices(year_end))
     checks.extend(pack_display_notices(year_end, currency))
@@ -989,6 +1007,8 @@ async def set_note_block(
             )
         elif name is not None and block_id == "N3_DEBTORS":
             updated = record_fair_value_designation(library, name)
+        elif name is not None and block_id == "N1_POLICIES":
+            updated = record_combined_format(library, name)
         elif name is not None:
             if block_id != "N7_RPT":
                 raise LibraryRejected("this note has no controlling party")
@@ -1019,6 +1039,8 @@ async def set_note_block(
         logged = "controlling_party_recorded"
     elif name is not None and block_id == "N3_DEBTORS":
         logged = "fair_value_designation_recorded"
+    elif name is not None and block_id == "N1_POLICIES":
+        logged = "combined_format_recorded"
     elif splits is not None:
         logged = "statement_lines_recorded"
     elif amount_recorded and block_id == "government_grant":
@@ -1569,6 +1591,7 @@ async def finalise_draft(
         )
         checks.extend(_fair_value_checks(draft, flags))
         checks.extend(_statement_line_checks(draft, flags, document.sofp))
+        checks.extend(_combined_format_checks(draft, flags))
     light = _traffic(
         tuple(checks), blocked=document.blocked, renderable=document.renderable
     )

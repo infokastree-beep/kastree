@@ -29,7 +29,11 @@ A No leaves the debtors note unchanged.
 More than one statement line (rank 10) keeps the existing yes. A Yes prints
 each recorded line and its particular on the note that owns that face line.
 Each amount must be that face line. A Yes that does not tie blocks FINAL
-and prints no amount. A No leaves the notes unchanged. The other rows in this
+and prints no amount. A No leaves the notes unchanged.
+Combined format lines (rank 11) keeps the existing yes. A Yes prints the
+recorded particular on the accounting policies note. A blank particular
+with that Yes blocks FINAL. A No leaves the policies note unchanged.
+The other rows in this
 note are not built. Wording drawn from a
 public source stays "researched (public source)".
 That is not a reviewer sign-off. The workspace label stays "source not

@@ -60,7 +60,9 @@ _POSTED_CHARGES = frozenset(
 )
 _CONTROLLING_PARTY = "controlling_party"
 _FAIR_VALUE_DESIGNATION = "fair_value_designation"
+_FORMAT_COMBINED = "format_combined"
 _DEBTORS = "N3_DEBTORS"
+_POLICIES = "N1_POLICIES"
 _NAME_LIMIT = 120
 _PARTICULAR_LIMIT = 240
 _CENTS = Decimal("0.01")
@@ -311,6 +313,8 @@ def record_government_grant(
 def _posted_name(library: NoteLibrary, block_id: str) -> str | None:
     if block_id == _DEBTORS:
         key = _FAIR_VALUE_DESIGNATION
+    elif block_id == _POLICIES:
+        key = _FORMAT_COMBINED
     elif block_id == _RELATED_PARTY:
         key = _CONTROLLING_PARTY
     elif block_id in _AMOUNT_AND_PARTICULAR:
@@ -377,6 +381,54 @@ def fair_value_designation_check(
             "Fair value designation particulars are recorded."
             if recorded
             else "Fair value designation particulars have not been recorded."
+        ),
+    )
+
+
+def combined_format_text(library: NoteLibrary) -> str | None:
+    """The particular the practice wrote. None means it has not been recorded."""
+    for key, text in library.names:
+        if key == _FORMAT_COMBINED:
+            return text
+    return None
+
+
+def record_combined_format(library: NoteLibrary, text: str) -> NoteLibrary:
+    """Store the particular, or clear it. A blank is not a recorded particular."""
+    parsed = _parse_party_name(text, limit=_PARTICULAR_LIMIT)
+    return _with_name(library, _FORMAT_COMBINED, parsed)
+
+
+def combined_format_block(library: NoteLibrary, *, combined: bool) -> str | None:
+    """A block on the accounting policies note, only when the existing answer is Yes.
+
+    A No or an unanswered question leaves that note as it is. The wording is
+    the practice's particular. A blank Yes prints the placeholder.
+    """
+    if not combined:
+        return None
+    text = combined_format_text(library)
+    if text is None:
+        text = "[combined format line particulars not recorded]"
+    return f"Combined format lines\n{text}"
+
+
+def combined_format_check(
+    flags: Mapping[str, bool] | None,
+    library: NoteLibrary,
+) -> ReconciliationCheck | None:
+    """A Yes with an empty particular blocks FINAL. Any other answer is quiet."""
+    if flags is None or flags.get("FORMAT_COMBINED") is not True:
+        return None
+    recorded = combined_format_text(library) is not None
+    return ReconciliationCheck(
+        code="V-CO-046",
+        severity="WARNING",
+        passed=recorded,
+        message=(
+            "Combined format line particulars are recorded."
+            if recorded
+            else "Combined format line particulars have not been recorded."
         ),
     )
 
@@ -975,7 +1027,11 @@ def _names(raw: object) -> tuple[tuple[str, str], ...]:
     for key, value in raw.items():
         if key == _CONTROLLING_PARTY:
             limit = _NAME_LIMIT
-        elif key == _FAIR_VALUE_DESIGNATION or key in _AMOUNT_AND_PARTICULAR:
+        elif (
+            key == _FAIR_VALUE_DESIGNATION
+            or key == _FORMAT_COMBINED
+            or key in _AMOUNT_AND_PARTICULAR
+        ):
             limit = _PARTICULAR_LIMIT
         else:
             raise LibraryRejected("note library is unreadable")
