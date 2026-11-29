@@ -60,6 +60,11 @@ test("the notes library shows the server sentence and the four controls", () => 
   assert.match(source, /Omit as immaterial/);
   assert.match(source, /Add this block/);
   assert.match(source, /data-testid="deferred-tax-amount"/);
+  assert.match(source, /data-testid="fair-value-designation"/);
+  assert.match(
+    source,
+    /Required when the fair-value designation answer is Yes\. Kastree does not draft the particular\./,
+  );
   assert.match(
     source,
     /The deferred tax the practice has posted\. Kastree does not calculate it\./,

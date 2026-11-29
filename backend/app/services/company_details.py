@@ -63,6 +63,7 @@ _BLOCKING = frozenset(
         "V-CO-041",
         "V-CO-042",
         "V-CO-043",
+        "V-CO-044",
     }
 )
 _AUDIT_NOT_RECORDED = (

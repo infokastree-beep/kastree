@@ -1384,6 +1384,15 @@ def _compose_notes(
                 parts.append(clause)
         if code == "N5_LOANS":
             _append_loan_particulars(parts, disclosure_ctx, slots)
+        if code == "N3_DEBTORS":
+            from app.services.note_library import fair_value_designation_block
+
+            block = fair_value_designation_block(
+                stored,
+                designated=disclosure_ctx.get("FV_DESIGNATION") is True,
+            )
+            if block is not None:
+                parts.append(block)
         if code == "N7_RPT":
             parts.append(controlling_party_sentence(stored))
         human = _human_title(code, template.get("title"))

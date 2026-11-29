@@ -396,6 +396,48 @@ def test_deferred_tax_is_optional_and_defaults_off() -> None:
         )
 
 
+def test_fair_value_designation_blocks_final_only_on_a_blank_yes() -> None:
+    from app.services.company_details import blocks_final
+    from app.services.note_library import (
+        LibraryRejected,
+        NoteLibrary,
+        fair_value_designation_check,
+        parse_note_library,
+        present_rows,
+        record_fair_value_designation,
+    )
+
+    empty = NoteLibrary((), ())
+    missing = fair_value_designation_check({"FV_DESIGNATION": True}, empty)
+    assert missing is not None
+    assert missing.code == "V-CO-044"
+    assert missing.passed is False
+    assert blocks_final((missing,)) is True
+    assert fair_value_designation_check({"FV_DESIGNATION": False}, empty) is None
+    assert fair_value_designation_check({}, empty) is None
+    recorded = record_fair_value_designation(empty, "Designated under IFRS 9.")
+    done = fair_value_designation_check({"FV_DESIGNATION": True}, recorded)
+    assert done is not None and done.passed is True
+    assert blocks_final((done,)) is False
+    cleared = record_fair_value_designation(recorded, "  ")
+    assert cleared.names == ()
+    stored = parse_note_library(
+        {
+            "omitted": [],
+            "added": [],
+            "names": {"fair_value_designation": "Designated under IFRS 9."},
+        }
+    )
+    row = next(
+        item for item in present_rows({}, stored) if item.block_id == "N3_DEBTORS"
+    )
+    assert row.posted_name == "Designated under IFRS 9."
+    with pytest.raises(LibraryRejected, match="unreadable"):
+        parse_note_library(
+            {"omitted": [], "added": [], "names": {"fair_value_designation": 1}}
+        )
+
+
 def test_null_library_keeps_the_golden_notes_and_figures() -> None:
     document = _golden()
     assert document.net_assets == Decimal("455812.00")
