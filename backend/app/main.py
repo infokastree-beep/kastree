@@ -1,5 +1,8 @@
 """FastAPI application factory."""
 
+import asyncio
+import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query
@@ -7,7 +10,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.logging_config import configure_logging
-from app.sentry_setup import init_sentry
 from app.routers import (
     admin,
     archived_records,
@@ -32,15 +34,41 @@ from app.routers import (
     webhooks,
     year_ends,
 )
+from app.sentry_setup import init_sentry
+
+logger = logging.getLogger(__name__)
 
 # Initialise before the FastAPI app so integrations wrap the ASGI stack.
 init_sentry()
 
 
+async def _pending_upload_sweep_loop() -> None:
+    """On startup, then about once a minute. A failed pass does not stop the process."""
+    from app.services.pending_upload_sweep import sweep_pending_uploads
+
+    while True:
+        try:
+            await asyncio.to_thread(sweep_pending_uploads)
+        except Exception:
+            logger.exception("pending upload sweep failed")
+        await asyncio.sleep(settings.pending_upload_sweep_seconds)
+
+
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
-    yield
+    sweep_task: asyncio.Task[None] | None = None
+    if settings.pending_upload_sweep_enabled:
+        sweep_task = asyncio.create_task(_pending_upload_sweep_loop())
+    try:
+        yield
+    finally:
+        if sweep_task is not None:
+            sweep_task.cancel()
+            try:
+                await sweep_task
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(title="FinDraft API", version="0.1.0", lifespan=lifespan)

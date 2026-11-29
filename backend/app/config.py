@@ -93,6 +93,13 @@ class Settings(BaseSettings):
     # import is still pending when the response returns.
     tb_import_background: bool = True
 
+    # Product 1 uploads are an in-process background task. A redeploy in the
+    # gap after the 202 drops that task and leaves the trial balance pending.
+    # The API process claims those rows on startup and about once a minute.
+    # Tests turn the loop off and call the sweep themselves.
+    pending_upload_sweep_enabled: bool = True
+    pending_upload_sweep_seconds: int = 60
+
     # Observability — Sentry error tracking (optional; unset = disabled).
     sentry_dsn: str | None = None
     # Gated deliberate-error endpoint for verifying capture. When unset,
@@ -103,7 +110,11 @@ class Settings(BaseSettings):
     def resolved_git_sha(self) -> str:
         """Best available deployed commit SHA (build-baked, else Railway, else unknown)."""
         for candidate in (self.git_sha, self.railway_git_commit_sha):
-            if candidate and candidate.strip() and candidate.strip().lower() != "unknown":
+            if (
+                candidate
+                and candidate.strip()
+                and candidate.strip().lower() != "unknown"
+            ):
                 return candidate.strip()
         return "unknown"
 
