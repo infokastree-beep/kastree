@@ -45,6 +45,9 @@ from app.services.note_library import (
     record_controlling_party,
     record_fair_value_designation,
     record_posted_charge,
+    record_set_off,
+    set_off_check,
+    set_off_text,
     statement_line_check,
     to_storage,
 )
@@ -490,6 +493,21 @@ def _combined_format_checks(
     return (check,)
 
 
+def _set_off_checks(
+    draft: DraftVersion,
+    flags: Mapping[str, bool],
+) -> tuple[ReconciliationCheck, ...]:
+    """Yes with a blank particular blocks FINAL. A bad library is treated as blank."""
+    try:
+        library = parse_note_library(draft.note_library)
+    except LibraryRejected:
+        library = parse_note_library(None)
+    check = set_off_check(flags, library)
+    if check is None:
+        return ()
+    return (check,)
+
+
 def _statement_line_checks(
     draft: DraftVersion,
     flags: Mapping[str, bool],
@@ -630,6 +648,7 @@ async def dashboard_for_draft(
         checks.extend(_fair_value_checks(draft, flags))
         checks.extend(_statement_line_checks(draft, flags, document.sofp))
         checks.extend(_combined_format_checks(draft, flags))
+        checks.extend(_set_off_checks(draft, flags))
         currency = company.functional_currency or "GBP"
     checks.extend(unbuilt_section_notices(year_end))
     checks.extend(pack_display_notices(year_end, currency))
@@ -960,6 +979,7 @@ async def notes_for_draft(
             }
             for split in library.splits
         ],
+        "set_off": set_off_text(library) or "",
     }
 
 
@@ -1009,6 +1029,8 @@ async def set_note_block(
             updated = record_fair_value_designation(library, name)
         elif name is not None and block_id == "N1_POLICIES":
             updated = record_combined_format(library, name)
+        elif name is not None and block_id == "SET_OFF_USED":
+            updated = record_set_off(library, name)
         elif name is not None:
             if block_id != "N7_RPT":
                 raise LibraryRejected("this note has no controlling party")
@@ -1041,6 +1063,8 @@ async def set_note_block(
         logged = "fair_value_designation_recorded"
     elif name is not None and block_id == "N1_POLICIES":
         logged = "combined_format_recorded"
+    elif name is not None and block_id == "SET_OFF_USED":
+        logged = "set_off_recorded"
     elif splits is not None:
         logged = "statement_lines_recorded"
     elif amount_recorded and block_id == "government_grant":
@@ -1592,6 +1616,7 @@ async def finalise_draft(
         checks.extend(_fair_value_checks(draft, flags))
         checks.extend(_statement_line_checks(draft, flags, document.sofp))
         checks.extend(_combined_format_checks(draft, flags))
+        checks.extend(_set_off_checks(draft, flags))
     light = _traffic(
         tuple(checks), blocked=document.blocked, renderable=document.renderable
     )

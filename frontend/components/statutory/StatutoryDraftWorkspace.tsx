@@ -433,7 +433,11 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
   const notesQuery = useQuery({
     queryKey: ["draft-notes", yearEndId, draft?.draft_id],
     queryFn: () =>
-      apiFetch<{ rows: NoteLibraryRow[]; splits?: StatementLineSplit[] }>(
+      apiFetch<{
+        rows: NoteLibraryRow[];
+        splits?: StatementLineSplit[];
+        set_off?: string;
+      }>(
         `/year-ends/${yearEndId}/drafts/${draft?.draft_id}/notes`,
         { getToken },
       ),
@@ -1403,6 +1407,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
         <NotesLibrary
           rows={notesQuery.data.rows}
           splits={notesQuery.data.splits ?? []}
+          setOff={notesQuery.data.set_off ?? ""}
           canEdit={Boolean(canEditDetails && writable)}
           busy={busy !== null}
           onAction={changeNoteBlock}

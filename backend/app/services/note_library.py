@@ -61,6 +61,7 @@ _POSTED_CHARGES = frozenset(
 _CONTROLLING_PARTY = "controlling_party"
 _FAIR_VALUE_DESIGNATION = "fair_value_designation"
 _FORMAT_COMBINED = "format_combined"
+_SET_OFF = "set_off"
 _DEBTORS = "N3_DEBTORS"
 _POLICIES = "N1_POLICIES"
 _NAME_LIMIT = 120
@@ -429,6 +430,54 @@ def combined_format_check(
             "Combined format line particulars are recorded."
             if recorded
             else "Combined format line particulars have not been recorded."
+        ),
+    )
+
+
+def set_off_text(library: NoteLibrary) -> str | None:
+    """The particular the practice wrote. None means it has not been recorded."""
+    for key, text in library.names:
+        if key == _SET_OFF:
+            return text
+    return None
+
+
+def record_set_off(library: NoteLibrary, text: str) -> NoteLibrary:
+    """Store the particular, or clear it. A blank is not a recorded particular."""
+    parsed = _parse_party_name(text, limit=_PARTICULAR_LIMIT)
+    return _with_name(library, _SET_OFF, parsed)
+
+
+def set_off_block(library: NoteLibrary, *, used: bool) -> str | None:
+    """A block on the accounting policies note, only when the existing answer is Yes.
+
+    A No or an unanswered question leaves that note as it is. The wording is
+    the practice's particular. A blank Yes prints the placeholder.
+    """
+    if not used:
+        return None
+    text = set_off_text(library)
+    if text is None:
+        text = "[set-off particulars not recorded]"
+    return f"Set-off\n{text}"
+
+
+def set_off_check(
+    flags: Mapping[str, bool] | None,
+    library: NoteLibrary,
+) -> ReconciliationCheck | None:
+    """A Yes with an empty particular blocks FINAL. Any other answer is quiet."""
+    if flags is None or flags.get("SET_OFF_USED") is not True:
+        return None
+    recorded = set_off_text(library) is not None
+    return ReconciliationCheck(
+        code="V-CO-047",
+        severity="WARNING",
+        passed=recorded,
+        message=(
+            "Set-off particulars are recorded."
+            if recorded
+            else "Set-off particulars have not been recorded."
         ),
     )
 
@@ -1030,6 +1079,7 @@ def _names(raw: object) -> tuple[tuple[str, str], ...]:
         elif (
             key == _FAIR_VALUE_DESIGNATION
             or key == _FORMAT_COMBINED
+            or key == _SET_OFF
             or key in _AMOUNT_AND_PARTICULAR
         ):
             limit = _PARTICULAR_LIMIT

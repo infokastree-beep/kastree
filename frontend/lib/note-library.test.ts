@@ -62,6 +62,11 @@ test("the notes library shows the server sentence and the four controls", () => 
   assert.match(source, /data-testid="deferred-tax-amount"/);
   assert.match(source, /data-testid="fair-value-designation"/);
   assert.match(source, /data-testid="combined-format-lines"/);
+  assert.match(source, /data-testid="set-off-particular"/);
+  assert.match(
+    source,
+    /Required when the set-off answer is Yes\. Kastree does not draft the particular\./,
+  );
   assert.match(
     source,
     /Required when the combined-format answer is Yes\. Kastree does not draft the particular\./,
