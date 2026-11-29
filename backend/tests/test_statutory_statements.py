@@ -1276,6 +1276,56 @@ def test_fair_value_designation_prints_on_the_debtors_note_only_for_yes() -> Non
     assert declined.profit == Decimal("157650.00")
 
 
+def test_combined_format_prints_on_the_policies_note_only_for_yes() -> None:
+    """The existing yes. A blank blocks by leaving the placeholder. A No is quiet."""
+    off = _golden()
+    policies = next(note for note in off.notes if note.code == "N1_POLICIES")
+    assert "Combined format lines" not in policies.body
+    assert off.net_assets == Decimal("455812.00")
+    assert off.profit == Decimal("157650.00")
+
+    blank = _golden(disclosure_flags={"FORMAT_COMBINED": True})
+    waiting = next(note for note in blank.notes if note.code == "N1_POLICIES")
+    assert (
+        "Combined format lines\n[combined format line particulars not recorded]"
+        in waiting.body
+    )
+    assert blank.net_assets == Decimal("455812.00")
+    assert blank.profit == Decimal("157650.00")
+
+    posted = _golden(
+        disclosure_flags={"FORMAT_COMBINED": True},
+        note_library={
+            "omitted": [],
+            "added": [],
+            "names": {"format_combined": "Turnover and other income are combined."},
+        },
+    )
+    filled = next(note for note in posted.notes if note.code == "N1_POLICIES")
+    assert (
+        "Combined format lines\nTurnover and other income are combined." in filled.body
+    )
+    assert "[combined format line particulars not recorded]" not in filled.body
+    assert "1AD" not in filled.body
+    debtors = next(note for note in posted.notes if note.code == "N3_DEBTORS")
+    assert "Combined format lines" not in debtors.body
+    assert posted.net_assets == Decimal("455812.00")
+    assert posted.profit == Decimal("157650.00")
+
+    declined = _golden(
+        disclosure_flags={"FORMAT_COMBINED": False},
+        note_library={
+            "omitted": [],
+            "added": [],
+            "names": {"format_combined": "Turnover and other income are combined."},
+        },
+    )
+    quiet = next(note for note in declined.notes if note.code == "N1_POLICIES")
+    assert "Combined format lines" not in quiet.body
+    assert declined.net_assets == Decimal("455812.00")
+    assert declined.profit == Decimal("157650.00")
+
+
 def test_statement_line_breakdown_prints_only_when_it_ties() -> None:
     """The existing yes. Each amount is the face line. A No stays quiet."""
     off = _golden()

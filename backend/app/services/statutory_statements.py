@@ -1393,6 +1393,15 @@ def _compose_notes(
             )
             if block is not None:
                 parts.append(block)
+        if code == "N1_POLICIES":
+            from app.services.note_library import combined_format_block
+
+            combined = combined_format_block(
+                stored,
+                combined=disclosure_ctx.get("FORMAT_COMBINED") is True,
+            )
+            if combined is not None:
+                parts.append(combined)
         from app.services.note_library import statement_line_paragraph
 
         breakdown = statement_line_paragraph(

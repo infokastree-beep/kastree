@@ -438,6 +438,48 @@ def test_fair_value_designation_blocks_final_only_on_a_blank_yes() -> None:
         )
 
 
+def test_combined_format_blocks_final_only_on_a_blank_yes() -> None:
+    from app.services.company_details import blocks_final
+    from app.services.note_library import (
+        LibraryRejected,
+        NoteLibrary,
+        combined_format_check,
+        parse_note_library,
+        present_rows,
+        record_combined_format,
+    )
+
+    empty = NoteLibrary((), ())
+    missing = combined_format_check({"FORMAT_COMBINED": True}, empty)
+    assert missing is not None
+    assert missing.code == "V-CO-046"
+    assert missing.passed is False
+    assert blocks_final((missing,)) is True
+    assert combined_format_check({"FORMAT_COMBINED": False}, empty) is None
+    assert combined_format_check({}, empty) is None
+    recorded = record_combined_format(empty, "Turnover and other income are combined.")
+    done = combined_format_check({"FORMAT_COMBINED": True}, recorded)
+    assert done is not None and done.passed is True
+    assert blocks_final((done,)) is False
+    cleared = record_combined_format(recorded, "  ")
+    assert cleared.names == ()
+    stored = parse_note_library(
+        {
+            "omitted": [],
+            "added": [],
+            "names": {"format_combined": "Turnover and other income are combined."},
+        }
+    )
+    row = next(
+        item for item in present_rows({}, stored) if item.block_id == "N1_POLICIES"
+    )
+    assert row.posted_name == "Turnover and other income are combined."
+    with pytest.raises(LibraryRejected, match="unreadable"):
+        parse_note_library(
+            {"omitted": [], "added": [], "names": {"format_combined": 1}}
+        )
+
+
 def test_statement_line_breakdown_must_tie_and_refuses_a_float() -> None:
     from app.services.company_details import blocks_final
     from app.services.note_library import (

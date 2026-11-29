@@ -61,6 +61,15 @@ export function NotesLibrary({
                     }}
                   />
                 ) : null}
+                {row.block_id === "N1_POLICIES" ? (
+                  <CombinedFormat
+                    posted={row.posted_name ?? ""}
+                    locked={locked}
+                    onSave={(text) => {
+                      void onAction(row.block_id, "add", undefined, text);
+                    }}
+                  />
+                ) : null}
                 {row.block_id === "N3_DEBTORS" ? (
                   <FairValueDesignation
                     posted={row.posted_name ?? ""}
@@ -276,6 +285,47 @@ function StatementLineBreakdown({
           Save the breakdown
         </button>
       </div>
+    </div>
+  );
+}
+
+function CombinedFormat({
+  posted,
+  locked,
+  onSave,
+}: {
+  posted: string;
+  locked: boolean;
+  onSave: (text: string) => void;
+}) {
+  const [text, setText] = useState(posted);
+  useEffect(() => {
+    setText(posted);
+  }, [posted]);
+  return (
+    <div className="space-y-2">
+      <label className="block text-sm text-ink" htmlFor="combined-format-lines">
+        Combined format lines
+        <input
+          id="combined-format-lines"
+          disabled={locked}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className="mt-1 block w-full max-w-md rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-ink disabled:opacity-50"
+          data-testid="combined-format-lines"
+        />
+      </label>
+      <p className="text-sm text-ink-secondary">
+        Required when the combined-format answer is Yes. Kastree does not draft the particular.
+      </p>
+      <button
+        type="button"
+        disabled={locked}
+        className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
+        onClick={() => onSave(text)}
+      >
+        Save the particular
+      </button>
     </div>
   );
 }

@@ -61,6 +61,11 @@ test("the notes library shows the server sentence and the four controls", () => 
   assert.match(source, /Add this block/);
   assert.match(source, /data-testid="deferred-tax-amount"/);
   assert.match(source, /data-testid="fair-value-designation"/);
+  assert.match(source, /data-testid="combined-format-lines"/);
+  assert.match(
+    source,
+    /Required when the combined-format answer is Yes\. Kastree does not draft the particular\./,
+  );
   assert.match(source, /data-testid="statement-line-breakdown"/);
   assert.match(source, /Each amount must be that face line\./);
   assert.match(
