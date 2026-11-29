@@ -480,6 +480,52 @@ def test_combined_format_blocks_final_only_on_a_blank_yes() -> None:
         )
 
 
+def test_set_off_blocks_final_only_on_a_blank_yes() -> None:
+    from app.services.company_details import blocks_final
+    from app.services.note_library import (
+        LibraryRejected,
+        NoteLibrary,
+        combined_format_text,
+        parse_note_library,
+        record_combined_format,
+        record_set_off,
+        set_off_check,
+        set_off_text,
+    )
+
+    empty = NoteLibrary((), ())
+    missing = set_off_check({"SET_OFF_USED": True}, empty)
+    assert missing is not None
+    assert missing.code == "V-CO-047"
+    assert missing.passed is False
+    assert blocks_final((missing,)) is True
+    assert set_off_check({"SET_OFF_USED": False}, empty) is None
+    assert set_off_check({}, empty) is None
+    recorded = record_set_off(empty, "Trade debtors are shown net of a deposit.")
+    done = set_off_check({"SET_OFF_USED": True}, recorded)
+    assert done is not None and done.passed is True
+    assert blocks_final((done,)) is False
+    assert set_off_text(recorded) == "Trade debtors are shown net of a deposit."
+    cleared = record_set_off(recorded, "  ")
+    assert set_off_text(cleared) is None
+    kept = record_set_off(
+        record_combined_format(empty, "Turnover and other income are combined."),
+        "Trade debtors are shown net of a deposit.",
+    )
+    assert set_off_text(kept) == "Trade debtors are shown net of a deposit."
+    assert combined_format_text(kept) == "Turnover and other income are combined."
+    stored = parse_note_library(
+        {
+            "omitted": [],
+            "added": [],
+            "names": {"set_off": "Trade debtors are shown net of a deposit."},
+        }
+    )
+    assert set_off_text(stored) == "Trade debtors are shown net of a deposit."
+    with pytest.raises(LibraryRejected, match="unreadable"):
+        parse_note_library({"omitted": [], "added": [], "names": {"set_off": 1}})
+
+
 def test_statement_line_breakdown_must_tie_and_refuses_a_float() -> None:
     from app.services.company_details import blocks_final
     from app.services.note_library import (

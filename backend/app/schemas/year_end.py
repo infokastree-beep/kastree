@@ -714,6 +714,7 @@ class NoteLibraryResponse(BaseModel):
     row_version: int
     rows: list[NoteLibraryRowOut]
     splits: list[StatementLineSplit] = Field(default_factory=list)
+    set_off: str = ""
 
 
 class NoteLibraryRequest(BaseModel):

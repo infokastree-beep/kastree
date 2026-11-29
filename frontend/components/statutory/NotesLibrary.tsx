@@ -7,12 +7,14 @@ import type { NoteLibraryRow, StatementLineSplit } from "@/lib/note-library";
 export function NotesLibrary({
   rows,
   splits,
+  setOff,
   canEdit,
   busy,
   onAction,
 }: {
   rows: readonly NoteLibraryRow[];
   splits: readonly StatementLineSplit[];
+  setOff: string;
   canEdit: boolean;
   busy: boolean;
   onAction: (
@@ -62,13 +64,22 @@ export function NotesLibrary({
                   />
                 ) : null}
                 {row.block_id === "N1_POLICIES" ? (
-                  <CombinedFormat
-                    posted={row.posted_name ?? ""}
-                    locked={locked}
-                    onSave={(text) => {
-                      void onAction(row.block_id, "add", undefined, text);
-                    }}
-                  />
+                  <>
+                    <CombinedFormat
+                      posted={row.posted_name ?? ""}
+                      locked={locked}
+                      onSave={(text) => {
+                        void onAction(row.block_id, "add", undefined, text);
+                      }}
+                    />
+                    <SetOff
+                      posted={setOff}
+                      locked={locked}
+                      onSave={(text) => {
+                        void onAction("SET_OFF_USED", "add", undefined, text);
+                      }}
+                    />
+                  </>
                 ) : null}
                 {row.block_id === "N3_DEBTORS" ? (
                   <FairValueDesignation
@@ -317,6 +328,47 @@ function CombinedFormat({
       </label>
       <p className="text-sm text-ink-secondary">
         Required when the combined-format answer is Yes. Kastree does not draft the particular.
+      </p>
+      <button
+        type="button"
+        disabled={locked}
+        className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
+        onClick={() => onSave(text)}
+      >
+        Save the particular
+      </button>
+    </div>
+  );
+}
+
+function SetOff({
+  posted,
+  locked,
+  onSave,
+}: {
+  posted: string;
+  locked: boolean;
+  onSave: (text: string) => void;
+}) {
+  const [text, setText] = useState(posted);
+  useEffect(() => {
+    setText(posted);
+  }, [posted]);
+  return (
+    <div className="space-y-2">
+      <label className="block text-sm text-ink" htmlFor="set-off-particular">
+        Set-off
+        <input
+          id="set-off-particular"
+          disabled={locked}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className="mt-1 block w-full max-w-md rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-ink disabled:opacity-50"
+          data-testid="set-off-particular"
+        />
+      </label>
+      <p className="text-sm text-ink-secondary">
+        Required when the set-off answer is Yes. Kastree does not draft the particular.
       </p>
       <button
         type="button"

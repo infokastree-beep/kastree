@@ -33,8 +33,10 @@ and prints no amount. A No leaves the notes unchanged.
 Combined format lines (rank 11) keeps the existing yes. A Yes prints the
 recorded particular on the accounting policies note. A blank particular
 with that Yes blocks FINAL. A No leaves the policies note unchanged.
-The other rows in this
-note are not built. Wording drawn from a
+Set-off (rank 12) keeps the existing yes. A Yes prints the recorded
+particular on the accounting policies note. A blank particular with that
+Yes blocks FINAL. A No leaves the policies note unchanged. The notes
+rows in this design are built. Wording drawn from a
 public source stays "researched (public source)".
 That is not a reviewer sign-off. The workspace label stays "source not
 confirmed". The banner stays "Statutory wording not yet reviewed by a

@@ -1402,6 +1402,14 @@ def _compose_notes(
             )
             if combined is not None:
                 parts.append(combined)
+            from app.services.note_library import set_off_block
+
+            offset = set_off_block(
+                stored,
+                used=disclosure_ctx.get("SET_OFF_USED") is True,
+            )
+            if offset is not None:
+                parts.append(offset)
         from app.services.note_library import statement_line_paragraph
 
         breakdown = statement_line_paragraph(
