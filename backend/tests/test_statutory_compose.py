@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -452,17 +453,41 @@ def test_a_saved_unbuilt_section_is_left_out_of_the_document() -> None:
         document,
         _setup(sections={"cash-flow": True, "oci": True, "trading": False}),
     )
-    assert ">Cash flow statement</h2>" not in html
+    assert ">Cash flow statement</h2>" in html
+    assert "The cash flow statement is withheld." in html
     assert ">Statement of comprehensive income</h2>" not in html
     assert ">Supplementary trading statement</h2>" not in html
     assert NOT_BUILT_LINE not in html
-    assert 'data-section="cash-flow"' not in html
+    assert 'data-section="cash-flow"' in html
     assert ">Income statement</h2>" in html
     assert ">Notes</h2>" in html
     assert document.net_assets == Decimal("455812.00")
     assert document.profit == Decimal("157650.00")
     assert "455812.00" not in html
     assert "157650.00" not in html
+
+
+def test_a_reconciling_cash_flow_prints_only_when_the_section_is_on() -> None:
+    document = _golden()
+    filled = replace(
+        document,
+        cash_flow=(
+            StatementRow("Profit before tax", Decimal("10.00"), None),
+            StatementRow("Increase in cash", Decimal("10.00"), None),
+            StatementRow("Cash at the start of the period", Decimal("0.00"), None),
+            StatementRow("Cash at the end of the period", Decimal("10.00"), None),
+        ),
+        cash_flow_first_period=True,
+    )
+    shown = _compose(filled, _setup(sections={"cash-flow": True}))
+    assert ">Cash flow statement</h2>" in shown
+    assert "This is the first financial period. Opening cash is zero." in shown
+    assert ">Profit before tax</td>" in shown
+    assert ">10</td>" in shown
+    hidden = _compose(filled, _setup(sections={"cash-flow": False}))
+    assert 'data-section="cash-flow"' not in hidden
+    assert document.net_assets == Decimal("455812.00")
+    assert document.profit == Decimal("157650.00")
 
 
 def test_thousands_heading_uses_a_new_string_and_leaves_the_decimal() -> None:
@@ -728,7 +753,7 @@ def test_unbuilt_section_notice_does_not_block_final() -> None:
     assert notices[0].code == "V-SEC-005"
     assert notices[0].severity == "NOTICE"
     assert notices[0].passed is False
-    assert "Cash flow statement" in notices[0].message
+    assert "Cash flow statement" not in notices[0].message
     assert "Statement of comprehensive income" in notices[0].message
     assert "does not build" in notices[0].message
     assert "ignored" in notices[0].message
@@ -845,7 +870,7 @@ async def test_downloaded_pdf_follows_the_include_list(
     )
     assert second.status_code == 200, second.text
     assert "Directors&#39; report" not in captured[1]
-    assert ">Cash flow statement</h2>" not in captured[1]
+    assert ">Cash flow statement</h2>" in captured[1]
     assert NOT_BUILT_LINE not in captured[1]
     assert ">Income statement</h2>" in captured[1]
     after = await api_client.get(

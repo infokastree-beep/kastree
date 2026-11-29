@@ -256,8 +256,8 @@ Scoped capabilities (after the gate clears — still not scheduled):
 - **Multi-entity true consolidation** — intercompany eliminations, ownership
   %, currency translation (explicitly out of Product 1).
 - **Cash flow statement** — optional for a small entity (FRS 102
-  (September 2024) paragraph 1A.7A), not yet built, approved, build after
-  item 15. Indirect method only. It needs prior-period balances. Overdrafts
+  (September 2024) paragraph 1A.7A). Built. Indirect method only, off until
+  the practice switches it on. It needs prior-period balances. Overdrafts
   repayable on demand count as cash. Hire-purchase and lease-financed
   additions are non-cash. The direct method stays out. Forward-looking
   cash-flow work is a separate initiative (section 3 below). Strategic

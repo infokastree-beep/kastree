@@ -123,7 +123,7 @@ def test_sidebar_sections_follow_the_reporting_framework() -> None:
     assert income.built is True
     assert cash.lock == "user"
     assert cash.default == "off"
-    assert cash.built is False
+    assert cash.built is True
     assert pdf.group == "outputs"
     assert pdf.lock is None
     assert form11 == [
@@ -487,7 +487,7 @@ async def test_framework_catalogue_is_not_a_single_frs_list(
     assert by_id["cover"]["built"] is True
     assert by_id["oci"]["built"] is False
     assert by_id["socie"]["built"] is False
-    assert by_id["cash-flow"]["built"] is False
+    assert by_id["cash-flow"]["built"] is True
     assert by_id["trading"]["built"] is False
     assert by_id["draft-pdf"]["built"] is None
     assert by_id["draft-pdf"]["group"] == "outputs"
@@ -616,10 +616,10 @@ def test_not_built_comes_from_the_pack_flag() -> None:
         assert served[section_id].built is expected
         if expected is False:
             flagged.append(section_id)
-    assert flagged == ["oci", "socie", "cash-flow", "trading"]
+    assert flagged == ["oci", "socie", "trading"]
     source = (_ROOT / "app/services/report_setup.py").read_text(encoding="utf-8")
     assert "_NOT_BUILT" not in source
-    for token in ("oci", "socie", "cash-flow", "trading"):
+    for token in ("oci", "socie", "trading"):
         assert token not in source
 
 

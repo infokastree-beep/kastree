@@ -114,6 +114,14 @@ def _row(rows: tuple[StatementRow, ...], label: str) -> StatementRow:
     return next(row for row in rows if row.label == label)
 
 
+def test_golden_cash_flow_is_withheld_and_the_face_is_unchanged() -> None:
+    """The golden prior is not a full trial balance, so the statement is withheld."""
+    document = _golden()
+    assert document.cash_flow == ()
+    assert document.net_assets == Decimal("455812.00")
+    assert document.profit == Decimal("157650.00")
+
+
 def test_note_sign_convention_matches_the_face_in_absolute_value() -> None:
     """Creditor notes are positive. Brackets stay on the face."""
     document = _golden()
