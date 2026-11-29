@@ -2,15 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { groupByNoteClass, NOTE_CLASS_ORDER } from "@/lib/section-preview";
-import type { NoteLibraryRow } from "@/lib/note-library";
+import type { NoteLibraryRow, StatementLineSplit } from "@/lib/note-library";
 
 export function NotesLibrary({
   rows,
+  splits,
   canEdit,
   busy,
   onAction,
 }: {
   rows: readonly NoteLibraryRow[];
+  splits: readonly StatementLineSplit[];
   canEdit: boolean;
   busy: boolean;
   onAction: (
@@ -19,6 +21,7 @@ export function NotesLibrary({
     amount?: string,
     name?: string,
     particular?: string,
+    splits?: readonly StatementLineSplit[],
   ) => Promise<void>;
 }) {
   const locked = busy || !canEdit;
@@ -164,7 +167,116 @@ export function NotesLibrary({
           </ul>
         </section>
       ))}
+      <StatementLineBreakdown
+        splits={splits}
+        locked={locked}
+        onSave={(next) => {
+          void onAction("MULTI_ITEM_ASSET", "add", undefined, undefined, undefined, next);
+        }}
+      />
     </section>
+  );
+}
+
+function emptySplit(): StatementLineSplit {
+  return { line: "", amount: "", particular: "" };
+}
+
+function startingRows(splits: readonly StatementLineSplit[]): StatementLineSplit[] {
+  if (splits.length === 0) {
+    return [emptySplit(), emptySplit()];
+  }
+  return splits.map((split) => ({ ...split }));
+}
+
+function StatementLineBreakdown({
+  splits,
+  locked,
+  onSave,
+}: {
+  splits: readonly StatementLineSplit[];
+  locked: boolean;
+  onSave: (splits: StatementLineSplit[]) => void;
+}) {
+  const [rows, setRows] = useState<StatementLineSplit[]>(() => startingRows(splits));
+  useEffect(() => {
+    setRows(startingRows(splits));
+  }, [splits]);
+  return (
+    <div
+      className="space-y-2 rounded-md border border-line bg-surface-elevated px-4 py-3"
+      data-testid="statement-line-breakdown"
+    >
+      <p className="text-sm font-semibold text-ink">More than one statement line</p>
+      <p className="text-sm text-ink-secondary">
+        Required when one balance relates to more than one statement line. Each amount must be that face line. Kastree does not calculate the split.
+      </p>
+      {rows.map((row, index) => (
+        <div key={index} className="grid gap-2 sm:grid-cols-3">
+          <input
+            value={row.line}
+            disabled={locked}
+            placeholder="Statement line"
+            onChange={(event) =>
+              setRows((current) =>
+                current.map((item, position) =>
+                  position === index ? { ...item, line: event.target.value } : item,
+                ),
+              )
+            }
+            className="rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-ink disabled:opacity-50"
+            data-testid={`statement-line-${index}`}
+          />
+          <input
+            value={row.amount}
+            disabled={locked}
+            inputMode="decimal"
+            placeholder="Amount"
+            onChange={(event) =>
+              setRows((current) =>
+                current.map((item, position) =>
+                  position === index ? { ...item, amount: event.target.value } : item,
+                ),
+              )
+            }
+            className="rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-ink disabled:opacity-50"
+            data-testid={`statement-line-amount-${index}`}
+          />
+          <input
+            value={row.particular}
+            disabled={locked}
+            placeholder="Particular"
+            onChange={(event) =>
+              setRows((current) =>
+                current.map((item, position) =>
+                  position === index ? { ...item, particular: event.target.value } : item,
+                ),
+              )
+            }
+            className="rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-ink disabled:opacity-50"
+            data-testid={`statement-line-particular-${index}`}
+          />
+        </div>
+      ))}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={locked || rows.length >= 8}
+          className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
+          onClick={() => setRows((current) => [...current, emptySplit()])}
+        >
+          Add a line
+        </button>
+        <button
+          type="button"
+          disabled={locked}
+          className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
+          onClick={() => onSave(rows.filter((row) => row.line.trim() !== ""))}
+        >
+          Save the breakdown
+        </button>
+      </div>
+    </div>
   );
 }
 

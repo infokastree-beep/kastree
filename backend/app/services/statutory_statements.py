@@ -1393,6 +1393,17 @@ def _compose_notes(
             )
             if block is not None:
                 parts.append(block)
+        from app.services.note_library import statement_line_paragraph
+
+        breakdown = statement_line_paragraph(
+            code,
+            stored,
+            face={row.label: row.current for row in sofp},
+            designated=disclosure_ctx.get("MULTI_ITEM_ASSET") is True,
+            note_for_line=_FACE_NOTES,
+        )
+        if breakdown is not None:
+            parts.append(breakdown)
         if code == "N7_RPT":
             parts.append(controlling_party_sentence(stored))
         human = _human_title(code, template.get("title"))

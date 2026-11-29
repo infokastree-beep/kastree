@@ -39,9 +39,11 @@ from app.services.note_library import (
     present_rows,
     fair_value_designation_check,
     record_amount_and_particular,
+    record_line_splits,
     record_controlling_party,
     record_fair_value_designation,
     record_posted_charge,
+    statement_line_check,
     to_storage,
 )
 from app.services.draft_inputs import (
@@ -72,6 +74,7 @@ from app.services.statutory_compose import (
     unbuilt_section_notices,
 )
 from app.services.statutory_statements import (
+    StatementRow,
     StatutoryStatements,
     canonical_current,
     statements_for_adopted,
@@ -470,6 +473,26 @@ def _fair_value_checks(
     return (check,)
 
 
+def _statement_line_checks(
+    draft: DraftVersion,
+    flags: Mapping[str, bool],
+    sofp: tuple[StatementRow, ...],
+) -> tuple[ReconciliationCheck, ...]:
+    """Yes whose breakdown does not tie blocks FINAL. A bad library is blank."""
+    try:
+        library = parse_note_library(draft.note_library)
+    except LibraryRejected:
+        library = parse_note_library(None)
+    check = statement_line_check(
+        flags,
+        library,
+        {row.label: row.current for row in sofp},
+    )
+    if check is None:
+        return ()
+    return (check,)
+
+
 def _letterhead_from(organisation: object | None) -> tuple[str, str, str]:
     if organisation is None:
         return "", "", ""
@@ -588,6 +611,7 @@ async def dashboard_for_draft(
             )
         )
         checks.extend(_fair_value_checks(draft, flags))
+        checks.extend(_statement_line_checks(draft, flags, document.sofp))
         currency = company.functional_currency or "GBP"
     checks.extend(unbuilt_section_notices(year_end))
     checks.extend(pack_display_notices(year_end, currency))
@@ -910,6 +934,14 @@ async def notes_for_draft(
         "draft_id": str(draft.id),
         "row_version": draft.row_version,
         "rows": [_library_row_payload(row) for row in rows],
+        "splits": [
+            {
+                "line": split.line,
+                "amount": format(split.amount, "f"),
+                "particular": split.particular,
+            }
+            for split in library.splits
+        ],
     }
 
 
@@ -926,6 +958,7 @@ async def set_note_block(
     amount: str | None = None,
     name: str | None = None,
     particular: str | None = None,
+    splits: object | None = None,
 ) -> dict[str, object]:
     draft = await _draft_for_update(
         session, org_id=org_id, year_end=year_end, draft_id=draft_id
@@ -939,7 +972,11 @@ async def set_note_block(
     )
     library = parse_note_library(draft.note_library)
     try:
-        if block_id in {"government_grant", "provisions_other_than_tax"} and (
+        if splits is not None:
+            if block_id != "MULTI_ITEM_ASSET":
+                raise LibraryRejected("this note has no statement-line breakdown")
+            updated = record_line_splits(library, splits)
+        elif block_id in {"government_grant", "provisions_other_than_tax"} and (
             (amount is not None and amount.strip() != "") or particular is not None
         ):
             updated = record_amount_and_particular(
@@ -982,6 +1019,8 @@ async def set_note_block(
         logged = "controlling_party_recorded"
     elif name is not None and block_id == "N3_DEBTORS":
         logged = "fair_value_designation_recorded"
+    elif splits is not None:
+        logged = "statement_lines_recorded"
     elif amount_recorded and block_id == "government_grant":
         logged = "government_grant_recorded"
     elif amount_recorded:
@@ -1529,6 +1568,7 @@ async def finalise_draft(
             )
         )
         checks.extend(_fair_value_checks(draft, flags))
+        checks.extend(_statement_line_checks(draft, flags, document.sofp))
     light = _traffic(
         tuple(checks), blocked=document.blocked, renderable=document.renderable
     )

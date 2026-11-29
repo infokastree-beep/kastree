@@ -28,6 +28,12 @@ export type NoteLibraryRow = {
   posted_name?: string | null;
 };
 
+export type StatementLineSplit = {
+  line: string;
+  amount: string;
+  particular: string;
+};
+
 export function reasonSentence(
   reason: NoteReason,
   subject: string,

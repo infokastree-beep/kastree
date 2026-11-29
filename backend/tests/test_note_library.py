@@ -438,6 +438,59 @@ def test_fair_value_designation_blocks_final_only_on_a_blank_yes() -> None:
         )
 
 
+def test_statement_line_breakdown_must_tie_and_refuses_a_float() -> None:
+    from app.services.company_details import blocks_final
+    from app.services.note_library import (
+        LibraryRejected,
+        NoteLibrary,
+        line_splits_agree,
+        parse_note_library,
+        statement_line_check,
+    )
+
+    face = {"Trade debtors": Decimal("245800.00"), "Other debtors": Decimal("15400.00")}
+    empty = NoteLibrary((), ())
+    missing = statement_line_check({"MULTI_ITEM_ASSET": True}, empty, face)
+    assert missing is not None
+    assert missing.code == "V-CO-045"
+    assert missing.passed is False
+    assert blocks_final((missing,)) is True
+    assert statement_line_check({"MULTI_ITEM_ASSET": False}, empty, face) is None
+    stored = parse_note_library(
+        {
+            "omitted": [],
+            "added": [],
+            "splits": [
+                {
+                    "line": "Trade debtors",
+                    "amount": "245800.00",
+                    "particular": "Included in trade debtors.",
+                },
+                {
+                    "line": "Other debtors",
+                    "amount": "15400.00",
+                    "particular": "Included in other debtors.",
+                },
+            ],
+        }
+    )
+    assert line_splits_agree(stored.splits, face) is True
+    agreed = statement_line_check({"MULTI_ITEM_ASSET": True}, stored, face)
+    assert agreed is not None and agreed.passed is True
+    assert blocks_final((agreed,)) is False
+    with pytest.raises(LibraryRejected, match="unreadable"):
+        parse_note_library(
+            {
+                "omitted": [],
+                "added": [],
+                "splits": [
+                    {"line": "Trade debtors", "amount": 1.5, "particular": "No."},
+                    {"line": "Other debtors", "amount": "1.00", "particular": "No."},
+                ],
+            }
+        )
+
+
 def test_null_library_keeps_the_golden_notes_and_figures() -> None:
     document = _golden()
     assert document.net_assets == Decimal("455812.00")

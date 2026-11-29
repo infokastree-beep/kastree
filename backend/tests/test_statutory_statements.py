@@ -1276,6 +1276,69 @@ def test_fair_value_designation_prints_on_the_debtors_note_only_for_yes() -> Non
     assert declined.profit == Decimal("157650.00")
 
 
+def test_statement_line_breakdown_prints_only_when_it_ties() -> None:
+    """The existing yes. Each amount is the face line. A No stays quiet."""
+    off = _golden()
+    debtors = next(note for note in off.notes if note.code == "N3_DEBTORS")
+    assert "More than one statement line" not in debtors.body
+    face = {row.label: row.current for row in off.sofp}
+    trade = face["Trade debtors"]
+    other = face["Other debtors"]
+    splits = [
+        {
+            "line": "Trade debtors",
+            "amount": format(trade, "f"),
+            "particular": "Included in trade debtors.",
+        },
+        {
+            "line": "Other debtors",
+            "amount": format(other, "f"),
+            "particular": "Included in other debtors.",
+        },
+    ]
+    posted = _golden(
+        disclosure_flags={"MULTI_ITEM_ASSET": True},
+        note_library={"omitted": [], "added": [], "splits": splits},
+    )
+    body = next(note for note in posted.notes if note.code == "N3_DEBTORS").body
+    assert "More than one statement line" in body
+    assert "Included in trade debtors." in body
+    assert "Included in other debtors." in body
+    assert "1AD" not in body
+    assert posted.net_assets == Decimal("455812.00")
+    assert posted.profit == Decimal("157650.00")
+
+    mismatch = _golden(
+        disclosure_flags={"MULTI_ITEM_ASSET": True},
+        note_library={
+            "omitted": [],
+            "added": [],
+            "splits": [
+                {"line": "Trade debtors", "amount": "1.00", "particular": "Wrong."},
+                {
+                    "line": "Other debtors",
+                    "amount": format(other, "f"),
+                    "particular": "Included in other debtors.",
+                },
+            ],
+        },
+    )
+    waiting = next(note for note in mismatch.notes if note.code == "N3_DEBTORS").body
+    assert "[statement line breakdown not recorded]" in waiting
+    assert "Wrong." not in waiting
+    assert mismatch.net_assets == Decimal("455812.00")
+    assert mismatch.profit == Decimal("157650.00")
+
+    declined = _golden(
+        disclosure_flags={"MULTI_ITEM_ASSET": False},
+        note_library={"omitted": [], "added": [], "splits": splits},
+    )
+    quiet = next(note for note in declined.notes if note.code == "N3_DEBTORS").body
+    assert "More than one statement line" not in quiet
+    assert declined.net_assets == Decimal("455812.00")
+    assert declined.profit == Decimal("157650.00")
+
+
 def test_stocks_carrying_amount_stays_off_and_ties_to_the_face() -> None:
     """Optional line under the stocks policy. The amount is the face amount."""
     from app.services.statutory_display import format_whole
