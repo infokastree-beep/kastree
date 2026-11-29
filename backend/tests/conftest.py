@@ -211,6 +211,9 @@ def _product2_import_stays_pending_until_the_test_worker(
     the background hook stays off unless a test turns it back on.
     """
     monkeypatch.setattr(settings, "tb_import_background", False)
+    # The pending-upload sweep runs from the API lifespan. Leave it off here
+    # so startup does not claim rows another test has just inserted.
+    monkeypatch.setattr(settings, "pending_upload_sweep_enabled", False)
 
 
 @pytest.fixture(autouse=True)

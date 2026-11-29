@@ -144,6 +144,11 @@ jobs:
           GRANT SELECT, INSERT, UPDATE, DELETE
             ON organisations, users, clients, companies
             TO findraft_app;
+          -- The pending-upload sweep and the parse/map pipeline write these
+          -- three tables. DELETE stays off; cleanup uses the table owner.
+          GRANT SELECT, INSERT, UPDATE
+            ON trial_balances, processing_jobs, account_mappings
+            TO findraft_app;
           SQL
 
       - name: Pytest
