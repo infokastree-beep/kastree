@@ -1230,6 +1230,52 @@ def test_deferred_tax_stays_off_until_the_amount_is_posted() -> None:
     assert posted.profit == Decimal("157650.00")
 
 
+def test_fair_value_designation_prints_on_the_debtors_note_only_for_yes() -> None:
+    """The existing yes. A blank blocks by leaving the placeholder. A No is quiet."""
+    off = _golden()
+    debtors = next(note for note in off.notes if note.code == "N3_DEBTORS")
+    assert "Fair value designation" not in debtors.body
+    assert off.net_assets == Decimal("455812.00")
+    assert off.profit == Decimal("157650.00")
+
+    blank = _golden(disclosure_flags={"FV_DESIGNATION": True})
+    waiting = next(note for note in blank.notes if note.code == "N3_DEBTORS")
+    assert (
+        "Fair value designation\n[fair value designation particulars not recorded]"
+        in waiting.body
+    )
+    assert blank.net_assets == Decimal("455812.00")
+    assert blank.profit == Decimal("157650.00")
+
+    posted = _golden(
+        disclosure_flags={"FV_DESIGNATION": True},
+        note_library={
+            "omitted": [],
+            "added": [],
+            "names": {"fair_value_designation": "Designated under IFRS 9."},
+        },
+    )
+    filled = next(note for note in posted.notes if note.code == "N3_DEBTORS")
+    assert "Fair value designation\nDesignated under IFRS 9." in filled.body
+    assert "[fair value designation particulars not recorded]" not in filled.body
+    assert "1AD" not in filled.body
+    assert posted.net_assets == Decimal("455812.00")
+    assert posted.profit == Decimal("157650.00")
+
+    declined = _golden(
+        disclosure_flags={"FV_DESIGNATION": False},
+        note_library={
+            "omitted": [],
+            "added": [],
+            "names": {"fair_value_designation": "Designated under IFRS 9."},
+        },
+    )
+    quiet = next(note for note in declined.notes if note.code == "N3_DEBTORS")
+    assert "Fair value designation" not in quiet.body
+    assert declined.net_assets == Decimal("455812.00")
+    assert declined.profit == Decimal("157650.00")
+
+
 def test_stocks_carrying_amount_stays_off_and_ties_to_the_face() -> None:
     """Optional line under the stocks policy. The amount is the face amount."""
     from app.services.statutory_display import format_whole

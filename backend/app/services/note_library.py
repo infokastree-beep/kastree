@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import lru_cache
@@ -58,6 +59,8 @@ _POSTED_CHARGES = frozenset(
     {_DEFINED_CONTRIBUTION_PENSION, _DEFERRED_TAX} | _AMOUNT_AND_PARTICULAR
 )
 _CONTROLLING_PARTY = "controlling_party"
+_FAIR_VALUE_DESIGNATION = "fair_value_designation"
+_DEBTORS = "N3_DEBTORS"
 _NAME_LIMIT = 120
 _PARTICULAR_LIMIT = 240
 _CENTS = Decimal("0.01")
@@ -285,8 +288,13 @@ def record_government_grant(
 
 
 def _posted_name(library: NoteLibrary, block_id: str) -> str | None:
-    key = _CONTROLLING_PARTY if block_id == _RELATED_PARTY else block_id
-    if block_id != _RELATED_PARTY and block_id not in _AMOUNT_AND_PARTICULAR:
+    if block_id == _DEBTORS:
+        key = _FAIR_VALUE_DESIGNATION
+    elif block_id == _RELATED_PARTY:
+        key = _CONTROLLING_PARTY
+    elif block_id in _AMOUNT_AND_PARTICULAR:
+        key = block_id
+    else:
         return None
     for stored, text in library.names:
         if stored == key:
@@ -300,6 +308,56 @@ def controlling_party_name(library: NoteLibrary) -> str | None:
         if key == _CONTROLLING_PARTY:
             return name
     return None
+
+
+def fair_value_designation_text(library: NoteLibrary) -> str | None:
+    """The particular the practice wrote. None means it has not been recorded."""
+    for key, text in library.names:
+        if key == _FAIR_VALUE_DESIGNATION:
+            return text
+    return None
+
+
+def record_fair_value_designation(library: NoteLibrary, text: str) -> NoteLibrary:
+    """Store the particular, or clear it. A blank is not a recorded particular."""
+    parsed = _parse_party_name(text, limit=_PARTICULAR_LIMIT)
+    return _with_name(library, _FAIR_VALUE_DESIGNATION, parsed)
+
+
+def fair_value_designation_block(
+    library: NoteLibrary, *, designated: bool
+) -> str | None:
+    """A block on the debtors note, only when the existing answer is Yes.
+
+    A No or an unanswered question leaves the debtors note as it is. The
+    wording is the practice's particular. A blank Yes prints the placeholder.
+    """
+    if not designated:
+        return None
+    text = fair_value_designation_text(library)
+    if text is None:
+        text = "[fair value designation particulars not recorded]"
+    return f"Fair value designation\n{text}"
+
+
+def fair_value_designation_check(
+    flags: Mapping[str, bool] | None,
+    library: NoteLibrary,
+) -> ReconciliationCheck | None:
+    """A Yes with an empty particular blocks FINAL. Any other answer is quiet."""
+    if flags is None or flags.get("FV_DESIGNATION") is not True:
+        return None
+    recorded = fair_value_designation_text(library) is not None
+    return ReconciliationCheck(
+        code="V-CO-044",
+        severity="WARNING",
+        passed=recorded,
+        message=(
+            "Fair value designation particulars are recorded."
+            if recorded
+            else "Fair value designation particulars have not been recorded."
+        ),
+    )
 
 
 def controlling_party_sentence(library: NoteLibrary) -> str:
@@ -761,7 +819,7 @@ def _names(raw: object) -> tuple[tuple[str, str], ...]:
     for key, value in raw.items():
         if key == _CONTROLLING_PARTY:
             limit = _NAME_LIMIT
-        elif key in _AMOUNT_AND_PARTICULAR:
+        elif key == _FAIR_VALUE_DESIGNATION or key in _AMOUNT_AND_PARTICULAR:
             limit = _PARTICULAR_LIMIT
         else:
             raise LibraryRejected("note library is unreadable")

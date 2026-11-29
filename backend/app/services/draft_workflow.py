@@ -10,6 +10,7 @@ import ast
 import hashlib
 import json
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -36,8 +37,10 @@ from app.services.note_library import (
     apply_library_action,
     parse_note_library,
     present_rows,
+    fair_value_designation_check,
     record_amount_and_particular,
     record_controlling_party,
+    record_fair_value_designation,
     record_posted_charge,
     to_storage,
 )
@@ -452,6 +455,21 @@ def _company_detail_checks(
     )
 
 
+def _fair_value_checks(
+    draft: DraftVersion,
+    flags: Mapping[str, bool],
+) -> tuple[ReconciliationCheck, ...]:
+    """Yes with a blank particular blocks FINAL. A bad library is treated as blank."""
+    try:
+        library = parse_note_library(draft.note_library)
+    except LibraryRejected:
+        library = parse_note_library(None)
+    check = fair_value_designation_check(flags, library)
+    if check is None:
+        return ()
+    return (check,)
+
+
 def _letterhead_from(organisation: object | None) -> tuple[str, str, str]:
     if organisation is None:
         return "", "", ""
@@ -569,6 +587,7 @@ async def dashboard_for_draft(
                 practice_contact=practice_contact,
             )
         )
+        checks.extend(_fair_value_checks(draft, flags))
         currency = company.functional_currency or "GBP"
     checks.extend(unbuilt_section_notices(year_end))
     checks.extend(pack_display_notices(year_end, currency))
@@ -931,6 +950,8 @@ async def set_note_block(
                 amount=amount,
                 particular=particular,
             )
+        elif name is not None and block_id == "N3_DEBTORS":
+            updated = record_fair_value_designation(library, name)
         elif name is not None:
             if block_id != "N7_RPT":
                 raise LibraryRejected("this note has no controlling party")
@@ -959,6 +980,8 @@ async def set_note_block(
     } and ((amount is not None and amount.strip() != "") or particular is not None)
     if name is not None and block_id == "N7_RPT":
         logged = "controlling_party_recorded"
+    elif name is not None and block_id == "N3_DEBTORS":
+        logged = "fair_value_designation_recorded"
     elif amount_recorded and block_id == "government_grant":
         logged = "government_grant_recorded"
     elif amount_recorded:
@@ -1505,6 +1528,7 @@ async def finalise_draft(
                 practice_contact=practice_contact,
             )
         )
+        checks.extend(_fair_value_checks(draft, flags))
     light = _traffic(
         tuple(checks), blocked=document.blocked, renderable=document.renderable
     )
