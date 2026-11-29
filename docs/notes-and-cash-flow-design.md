@@ -19,7 +19,10 @@ Provisions other than tax (rank 7) are optional for a small entity and stay
 out until the practice adds the note and posts the provision. Kastree does
 not calculate the provision. A particular is printed only when the practice
 has written one. When Provisions for liabilities is already on the face, the
-posted amount is printed only when it is that line. The other rows in this
+posted amount is printed only when it is that line.
+Deferred tax (rank 8) is optional for a small entity and stays out until
+the practice adds the note and posts the amount. Kastree does not calculate
+deferred tax. The taxation policy is unchanged. The other rows in this
 note are not built. Wording drawn from a
 public source stays "researched (public source)".
 That is not a reviewer sign-off. The workspace label stays "source not

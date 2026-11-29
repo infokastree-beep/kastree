@@ -1652,6 +1652,45 @@ def _with_provisions_note(
     )
 
 
+def _with_deferred_tax_note(
+    notes: tuple[StatementNote, ...],
+    note_numbers: dict[str, int],
+    *,
+    library: NoteLibrary,
+) -> tuple[tuple[StatementNote, ...], dict[str, int]]:
+    """Optional deferred-tax note. It stays off until an amount is posted.
+
+    The amount is the figure the practice recorded. It is not calculated
+    from the trial balance. The taxation policy is unchanged. The wording
+    is researched (public source). It is not a reviewer sign-off.
+    """
+    if "deferred_tax" not in library.added:
+        return notes, note_numbers
+    amount = posted_charge(library, "deferred_tax")
+    if amount is None:
+        return notes, note_numbers
+    number = len(notes) + 1
+    code = "N15_DEFERRED_TAX"
+    numbered = dict(note_numbers)
+    numbered[code] = number
+    return (
+        notes
+        + (
+            StatementNote(
+                code=code,
+                title=f"{number}. Deferred tax",
+                body=(
+                    "The deferred tax posted for the period is "
+                    f"{format_whole(amount)}."
+                ),
+                lines=(),
+                fa_rows=(),
+            ),
+        ),
+        numbered,
+    )
+
+
 def _note_view(note: StatementNote, *, comparative: bool) -> dict[str, object]:
     """Heading, intro, and a short table are marked so the PDF keeps them together."""
     lines = [
@@ -2063,6 +2102,11 @@ def _render_draft(
         note_numbers,
         library=library,
         sofp=sofp_rows,
+    )
+    notes, note_numbers = _with_deferred_tax_note(
+        notes,
+        note_numbers,
+        library=library,
     )
     omitted_blocks, added_blocks = effective_ids(ctx, library)
     checks = tuple(report.checks) + library_notices(ctx, library)

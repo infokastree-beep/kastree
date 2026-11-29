@@ -1154,6 +1154,82 @@ def test_provisions_note_stays_off_and_ties_to_the_face() -> None:
     assert mismatch.profit == Decimal("157650.00")
 
 
+def test_deferred_tax_stays_off_until_the_amount_is_posted() -> None:
+    """Optional note. The amount is posted. A trial-balance balance is not used."""
+    off = _golden()
+    assert "N15_DEFERRED_TAX" not in {note.code for note in off.notes}
+    policies = next(note for note in off.notes if note.code == "N1_POLICIES")
+    assert "Deferred tax is recognised in respect of all timing differences" in (
+        policies.body
+    )
+    assert off.net_assets == Decimal("455812.00")
+    assert off.profit == Decimal("157650.00")
+
+    added = _golden(note_library={"omitted": [], "added": ["deferred_tax"]})
+    assert "N15_DEFERRED_TAX" not in {note.code for note in added.notes}
+
+    shifted = []
+    for code, name, debit, credit in _TB:
+        if code == "2210":
+            credit -= 1000
+        shifted.append((code, name, debit, credit))
+    shifted.append(("2320", "Deferred tax", 0, 1000))
+    mappings = dict(_MAPPINGS)
+    mappings["2320"] = "DEFERRED_TAX"
+    balance_only = build_statutory_statements(
+        prior_year_validated=True,
+        tb_lines=_lines(tuple(shifted)),
+        mappings=mappings,
+        prior_retained_earnings=Decimal("-322062.00"),
+        prior_canonical={
+            "FA_PLANT_COST": Decimal("111400.00"),
+            "RETAINED_EARNINGS": Decimal("-322062.00"),
+        },
+        fa_register=_FA_REGISTER,
+        entity=_entity(),
+        period_start="2025-01-01",
+        period_end="2025-12-31",
+    )
+    assert "N15_DEFERRED_TAX" not in {note.code for note in balance_only.notes}
+    face = next(
+        row for row in balance_only.sofp if row.label == "Deferred tax liability"
+    )
+    assert face.current == Decimal("-1000.00")
+    assert balance_only.net_assets == Decimal("455812.00")
+    assert balance_only.profit == Decimal("157650.00")
+
+    posted = build_statutory_statements(
+        prior_year_validated=True,
+        tb_lines=_lines(tuple(shifted)),
+        mappings=mappings,
+        prior_retained_earnings=Decimal("-322062.00"),
+        prior_canonical={
+            "FA_PLANT_COST": Decimal("111400.00"),
+            "RETAINED_EARNINGS": Decimal("-322062.00"),
+        },
+        fa_register=_FA_REGISTER,
+        entity=_entity(),
+        period_start="2025-01-01",
+        period_end="2025-12-31",
+        note_library={
+            "omitted": [],
+            "added": ["deferred_tax"],
+            "amounts": {"deferred_tax": "2500.00"},
+        },
+    )
+    note = next(item for item in posted.notes if item.code == "N15_DEFERRED_TAX")
+    assert note.body == "The deferred tax posted for the period is 2,500."
+    assert "1,000" not in note.body
+    assert "1AD" not in note.body
+    assert "£" not in note.body and "€" not in note.body
+    policy = next(item for item in posted.notes if item.code == "N1_POLICIES")
+    assert "Deferred tax is recognised in respect of all timing differences" in (
+        policy.body
+    )
+    assert posted.net_assets == Decimal("455812.00")
+    assert posted.profit == Decimal("157650.00")
+
+
 def test_stocks_carrying_amount_stays_off_and_ties_to_the_face() -> None:
     """Optional line under the stocks policy. The amount is the face amount."""
     from app.services.statutory_display import format_whole

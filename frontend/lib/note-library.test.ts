@@ -59,6 +59,11 @@ test("the notes library shows the server sentence and the four controls", () => 
   assert.match(source, /statutory-note-library/);
   assert.match(source, /Omit as immaterial/);
   assert.match(source, /Add this block/);
+  assert.match(source, /data-testid="deferred-tax-amount"/);
+  assert.match(
+    source,
+    /The deferred tax the practice has posted\. Kastree does not calculate it\./,
+  );
   assert.equal(source.includes("N0_ENTITY"), false);
   assert.equal(source.includes(">{row.block_id}<"), false);
   const row = (title: string, kind: "Note" | "Policy", noteClass: string): NoteLibraryRow => ({
