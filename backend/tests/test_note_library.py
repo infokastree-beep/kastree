@@ -364,6 +364,38 @@ def test_provisions_are_optional_and_default_off() -> None:
         )
 
 
+def test_deferred_tax_is_optional_and_defaults_off() -> None:
+    from app.services.note_library import (
+        LibraryRejected,
+        NoteLibrary,
+        _catalogue,
+        _sentence,
+        parse_note_library,
+        record_posted_charge,
+    )
+
+    spec = next(row for row in _catalogue() if row.block_id == "deferred_tax")
+    assert spec.title == "Deferred tax"
+    empty = NoteLibrary((), ())
+    sentence = _sentence(spec, "disclosure_no", {})
+    assert "optional for a small entity" in sentence
+    assert "deferred_tax" not in sentence
+    assert "£" not in sentence and "€" not in sentence
+    recorded = record_posted_charge(
+        empty,
+        block_id="deferred_tax",
+        action="add",
+        ctx=_ANSWERED_NO,
+        amount="2,500.00",
+    )
+    assert recorded.added == ("deferred_tax",)
+    assert recorded.amounts == (("deferred_tax", Decimal("2500.00")),)
+    with pytest.raises(LibraryRejected, match="unreadable"):
+        parse_note_library(
+            {"omitted": [], "added": [], "amounts": {"deferred_tax": 1.25}}
+        )
+
+
 def test_null_library_keeps_the_golden_notes_and_figures() -> None:
     document = _golden()
     assert document.net_assets == Decimal("455812.00")

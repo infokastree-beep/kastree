@@ -42,6 +42,7 @@ _STOCKS_CARRYING_AMOUNT = "stocks_carrying_amount"
 _DEFINED_CONTRIBUTION_PENSION = "defined_contribution_pension"
 _GOVERNMENT_GRANT = "government_grant"
 _PROVISIONS = "provisions_other_than_tax"
+_DEFERRED_TAX = "deferred_tax"
 _OPTIONAL_FOR_SMALL_ENTITY = frozenset(
     {
         _TAXATION_NOTE,
@@ -49,10 +50,13 @@ _OPTIONAL_FOR_SMALL_ENTITY = frozenset(
         _DEFINED_CONTRIBUTION_PENSION,
         _GOVERNMENT_GRANT,
         _PROVISIONS,
+        _DEFERRED_TAX,
     }
 )
 _AMOUNT_AND_PARTICULAR = frozenset({_GOVERNMENT_GRANT, _PROVISIONS})
-_POSTED_CHARGES = frozenset({_DEFINED_CONTRIBUTION_PENSION} | _AMOUNT_AND_PARTICULAR)
+_POSTED_CHARGES = frozenset(
+    {_DEFINED_CONTRIBUTION_PENSION, _DEFERRED_TAX} | _AMOUNT_AND_PARTICULAR
+)
 _CONTROLLING_PARTY = "controlling_party"
 _NAME_LIMIT = 120
 _PARTICULAR_LIMIT = 240
@@ -922,6 +926,21 @@ def _catalogue() -> tuple[BlockSpec, ...]:
         BlockSpec(
             block_id=_PROVISIONS,
             title="Provisions other than tax",
+            kind="disclosure",
+            predicate="false",
+            question_flags=(),
+            placeholder_key=None,
+            pack_heading=None,
+            controllable=True,
+            parent=None,
+            note_class="other",
+            row_kind="Note",
+        )
+    )
+    rows.append(
+        BlockSpec(
+            block_id=_DEFERRED_TAX,
+            title="Deferred tax",
             kind="disclosure",
             predicate="false",
             question_flags=(),

@@ -82,6 +82,17 @@ export function NotesLibrary({
                     }}
                   />
                 ) : null}
+                {row.block_id === "deferred_tax" &&
+                (row.can_add || row.can_remove) ? (
+                  <DeferredTaxAmount
+                    posted={row.posted_amount ?? ""}
+                    locked={locked}
+                    alreadyAdded={row.can_remove}
+                    onSave={(amount) => {
+                      void onAction(row.block_id, "add", amount);
+                    }}
+                  />
+                ) : null}
                 {row.block_id === "defined_contribution_pension" &&
                 (row.can_add || row.can_remove) ? (
                   <PensionCharge
@@ -117,7 +128,8 @@ export function NotesLibrary({
                   {row.can_add &&
                   row.block_id !== "defined_contribution_pension" &&
                   row.block_id !== "government_grant" &&
-                  row.block_id !== "provisions_other_than_tax" ? (
+                  row.block_id !== "provisions_other_than_tax" &&
+                  row.block_id !== "deferred_tax" ? (
                     <button
                       type="button"
                       disabled={locked}
@@ -301,6 +313,61 @@ function ProvisionsNote({
       >
         {alreadyAdded ? "Save the provision" : "Add this block"}
       </button>
+    </div>
+  );
+}
+
+function DeferredTaxAmount({
+  posted,
+  locked,
+  alreadyAdded,
+  onSave,
+}: {
+  posted: string;
+  locked: boolean;
+  alreadyAdded: boolean;
+  onSave: (amount: string) => void;
+}) {
+  const [amount, setAmount] = useState(posted);
+  useEffect(() => {
+    setAmount(posted);
+  }, [posted]);
+  return (
+    <div className="space-y-2">
+      <label className="block text-sm text-ink" htmlFor="deferred-tax-amount">
+        Deferred tax for the period
+        <input
+          id="deferred-tax-amount"
+          inputMode="decimal"
+          disabled={locked}
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          className="mt-1 block w-full max-w-xs rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-ink disabled:opacity-50"
+          data-testid="deferred-tax-amount"
+        />
+      </label>
+      <p className="text-sm text-ink-secondary">
+        The deferred tax the practice has posted. Kastree does not calculate it.
+      </p>
+      {alreadyAdded ? (
+        <button
+          type="button"
+          disabled={locked || amount.trim() === ""}
+          className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
+          onClick={() => onSave(amount)}
+        >
+          Save the amount
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled={locked}
+          className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
+          onClick={() => onSave(amount)}
+        >
+          Add this block
+        </button>
+      )}
     </div>
   );
 }
