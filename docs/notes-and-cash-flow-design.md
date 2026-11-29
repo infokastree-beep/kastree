@@ -188,8 +188,8 @@ banner stays as it is.
 ## B. Optional cash flow statement
 
 FRS 102 (September 2024) paragraph 1A.7A: a small entity is not required to
-present a statement of cash flows. The statement stays optional. It is not
-yet built. It is approved, build after item 15.
+present a statement of cash flows. The statement stays optional. It is
+built, indirect only, and off until the practice switches it on.
 
 The method, if built, is indirect only. The direct method stays out.
 
@@ -263,8 +263,8 @@ column. It does not use an LLM.
 ## C. Docs
 
 The docs say the cash flow statement is an optional statement for a small
-entity (FRS 102 (September 2024) paragraph 1A.7A), not yet built, approved,
-build after item 15. Strategic report and ESG stay out. The direct method
+entity (FRS 102 (September 2024) paragraph 1A.7A). It is built, indirect
+only, and off until the practice switches it on. Strategic report and ESG stay out. The direct method
 stays out. Those edits are in `docs/statutory-set-of-accounts.md`,
 `docs/tracked-gaps.md`, and `docs/product-roadmap.md`.
 `docs/statutory-translation-rules.md` records that the disclosures in

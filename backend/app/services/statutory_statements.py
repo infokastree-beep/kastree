@@ -83,6 +83,7 @@ from findraft.engine.pack import pack_dir
 from findraft.engine.predicates import Unanswered, evaluate
 from findraft.engine.rounding import flag_for_note
 from findraft.engine.schemas import TBLine
+from findraft.engine.cashflow import build_cash_flow
 from findraft.engine.statements import (
     build_income_statement,
     build_sofp,
@@ -480,6 +481,8 @@ class StatutoryStatements:
     corporation_tax: Decimal | None = None
     audit_exemption_statements: tuple[str, ...] = ()
     retained_earnings: tuple[StatementRow, ...] = ()
+    cash_flow: tuple[StatementRow, ...] = ()
+    cash_flow_first_period: bool = False
 
 
 class _ExternalFetchRefused(BaseException):
@@ -2198,6 +2201,17 @@ def _render_draft(
     )
     total_assets = sofp.get("TOTAL_ASSETS")
     balance_sheet_total = total_assets if isinstance(total_assets, Decimal) else None
+    flow = build_cash_flow(
+        aggregated,
+        prior_canonical,
+        first_period=first_financial_period,
+        fa_register=fa_register,
+    )
+    cash_rows = (
+        ()
+        if flow is None
+        else tuple(StatementRow(line.label, line.amount, None) for line in flow.lines)
+    )
     html = _render_html(
         entity=entity,
         compliance=compliance,
@@ -2241,6 +2255,8 @@ def _render_draft(
         corporation_tax=figures[3],
         audit_exemption_statements=exemption,
         retained_earnings=retained,
+        cash_flow=cash_rows,
+        cash_flow_first_period=flow is not None and flow.first_period,
     )
 
 

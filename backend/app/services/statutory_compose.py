@@ -68,7 +68,7 @@ DIRECTORS_RESPONSIBILITIES = (
     "steps for the prevention and detection of fraud and other irregularities."
 )
 
-_UNBUILT = ("oci", "socie", "cash-flow", "trading")
+_UNBUILT = ("oci", "socie", "trading")
 _ENGINE_HEADINGS = {
     "compilation": "Compilation report",
     "directors-report": "Directors' report",
@@ -76,7 +76,7 @@ _ENGINE_HEADINGS = {
     "audit-exemption": "Audit exemption",
 }
 _NOTES_FOOTER = frozenset({"income", "sofp", "notes"})
-_STATEMENTS = frozenset({"income", "sofp", "notes", "income-retained"})
+_STATEMENTS = frozenset({"income", "sofp", "notes", "income-retained", "cash-flow"})
 
 
 @dataclass(frozen=True)
@@ -322,6 +322,41 @@ def compose_pdf_parts(
             ],
         },
     }
+    cash_columns = _columns(
+        setup.column_headers.ended_current,
+        setup.column_headers.ended_prior,
+        comparative=False,
+        rounding=setup.rounding,
+    )
+    if document.cash_flow:
+        cash_note = (
+            "This is the first financial period. Opening cash is zero."
+            if document.cash_flow_first_period
+            else ""
+        )
+        built["cash-flow"] = _statement_section(
+            anchor="cash-flow",
+            heading="Cash flow statement",
+            period_phrase=statement_period_phrase(start, end),
+            period_note=cash_note,
+            compliance="",
+            columns=cash_columns,
+            rows=_face_rows(
+                document.cash_flow,
+                comparative=False,
+                rounding=setup.rounding,
+                note_numbers=numbers,
+            ),
+        )
+    else:
+        built["cash-flow"] = _prose(
+            anchor="cash-flow",
+            heading="Cash flow statement",
+            paragraphs=[
+                "The cash flow statement is withheld. "
+                "It does not reconcile to the movement in cash."
+            ],
+        )
     if retained_rows:
         built["income-retained"] = _statement_section(
             anchor="income-retained",

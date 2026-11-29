@@ -66,8 +66,9 @@ compare reports, and FX stay out. Start next year is the roll-forward: it
 is on a final draft and in the draft list, and it asks before it writes.
 Home lists drafts and does not own the only copy of a year end. The cash
 flow statement is an optional statement for a small
-entity (FRS 102 (September 2024) paragraph 1A.7A), not yet built, approved,
-build after item 15. The direct method stays out.
+entity (FRS 102 (September 2024) paragraph 1A.7A). It is indirect, off
+until the practice switches it on, and withheld when it does not reconcile.
+The direct method stays out.
 
 ---
 
@@ -93,7 +94,7 @@ An unknown framework id stays Report setup plus Review dashboard.
 | 8 | `oci` | Statement of comprehensive income | engine-conditional | engine | user toggle | 1A.9(a), only if other comprehensive income exists. |
 | 9 | `sofp` | Statement of financial position | frs-locked | on | locked on | 1A.8(a), including the 1A.6A compliance statement already rendered above the face. |
 | 10 | `socie` | Statement of changes in equity | engine-conditional | engine | user toggle | 1A.9(b), only if equity moves other than through profit or loss. |
-| 11 | `cash-flow` | Cash flow statement | off | off | user toggle | Optional statement, not yet built, approved, build after item 15. FRS 102 (September 2024) 1A.7A. A small entity is not required to present a statement of cash flows. |
+| 11 | `cash-flow` | Cash flow statement | off | off | user toggle | Optional indirect statement. Off until switched on. Withheld when it does not reconcile. FRS 102 (September 2024) 1A.7A. A small entity is not required to present a statement of cash flows. |
 | 12 | `notes` | Notes | frs-locked | on | locked on | 1A.8(c). Includes basis of preparation (1AD.3) and accounting policies (1AD.4). Note *blocks* stay on disclosure answers. |
 | 13 | `trading` | Supplementary trading statement | off | off | user toggle | Not an FRS 102 Section 1A statement. |
 

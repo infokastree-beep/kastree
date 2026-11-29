@@ -47,6 +47,9 @@ _KEEP_ON_THE_FACE = frozenset(
         "Retained earnings at the beginning of the period",
         "Dividends",
         "Retained earnings at the end of the period",
+        "Increase in cash",
+        "Cash at the start of the period",
+        "Cash at the end of the period",
     }
 )
 
