@@ -20,6 +20,7 @@ from app.schemas.copilot import (
     CopilotAnswer,
     EvidencePack,
 )
+from app.services.commentary import COMMENTARY_UNAVAILABLE
 
 logger = logging.getLogger(__name__)
 
@@ -88,11 +89,28 @@ def generate_copilot_answer(
             total_tokens=None,
         )
 
-    client = openai_client if openai_client is not None else OpenAI()
     user_prompt = (
         f"Evidence pack:\n{pack.model_dump_json()}\n\n"
         f"User question:\n{question.strip()}"
     )
+    try:
+        client = openai_client if openai_client is not None else OpenAI()
+    except Exception as exc:
+        logger.error(
+            "Copilot LLM unavailable after gpt-4o and gpt-4o-mini: %s",
+            exc,
+        )
+        return CopilotLLMResult(
+            answer=CopilotAnswer(
+                answer_markdown="",
+                refused=True,
+                refusal_message=COMMENTARY_UNAVAILABLE,
+            ),
+            model_used=None,
+            prompt_tokens=None,
+            completion_tokens=None,
+            total_tokens=None,
+        )
 
     prompt_tokens = 0
     completion_tokens = 0
@@ -131,7 +149,7 @@ def generate_copilot_answer(
         answer=CopilotAnswer(
             answer_markdown="",
             refused=True,
-            refusal_message=REFUSAL_MESSAGE,
+            refusal_message=COMMENTARY_UNAVAILABLE,
         ),
         model_used=None,
         prompt_tokens=prompt_tokens or None,

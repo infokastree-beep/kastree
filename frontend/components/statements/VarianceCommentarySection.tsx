@@ -119,9 +119,9 @@ export function VarianceCommentarySection({
           AI commentary
         </h3>
         <p className="mt-2 text-sm text-ink-secondary">
-          No AI commentary on file for this variance run. Refresh variance to
-          draft commentary for material movements. Amounts are never sent to the
-          model — only line names, directions, and percentage changes.
+          {variance.message === "commentary unavailable"
+            ? "commentary unavailable"
+            : "No AI commentary on file for this variance run. Refresh variance to draft commentary for material movements. Amounts are never sent to the model — only line names, directions, and percentage changes."}
         </p>
       </div>
     );

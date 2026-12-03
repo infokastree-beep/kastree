@@ -30,6 +30,7 @@ from app.schemas.commentary import (
     VarianceCommentaryResult,
 )
 from app.services.commentary import (
+    COMMENTARY_UNAVAILABLE,
     generate_business_health_summary,
     generate_variance_commentary,
 )
@@ -200,6 +201,16 @@ def _items_with_commentary(
     ]
 
 
+def _commentary_unavailable(commentary_blob: dict[str, object] | None) -> bool:
+    if not commentary_blob:
+        return False
+    try:
+        parsed = VarianceCommentaryResult.model_validate(commentary_blob)
+    except ValidationError:
+        return False
+    return parsed.unavailable
+
+
 def _analysis_response(
     *,
     tb_id: uuid.UUID,
@@ -210,6 +221,9 @@ def _analysis_response(
     row: VarianceAnalysis,
 ) -> VarianceResponse:
     analysis = VarianceAnalysisResult.model_validate(row.items)
+    message = (
+        COMMENTARY_UNAVAILABLE if _commentary_unavailable(row.commentary) else None
+    )
     return VarianceResponse(
         tb_id=tb_id,
         variance_id=row.id,
@@ -217,7 +231,7 @@ def _analysis_response(
         period_end=period_end,
         prior_tb_id=prior_tb_id,
         variance_available=True,
-        message=None,
+        message=message,
         materiality_threshold_pct=float(company.materiality_threshold_pct),
         materiality_threshold_abs=f"{Decimal(company.materiality_threshold_abs):.2f}",
         items=_items_with_commentary(analysis, row.commentary),
@@ -283,7 +297,9 @@ async def generate_variance(
     # AI commentary for material lines only — never raises; empty on LLM failure (§4.3).
     commentary_result = generate_variance_commentary(result)
     commentary_jsonb = (
-        commentary_result.to_jsonb() if commentary_result.commentaries else None
+        commentary_result.to_jsonb()
+        if commentary_result.commentaries or commentary_result.unavailable
+        else None
     )
 
     row = VarianceAnalysis(
@@ -421,7 +437,7 @@ async def generate_business_health(
         tb_id=tb.id,
         prior_tb_id=prior.id,
         available=True,
-        message=None,
+        message=COMMENTARY_UNAVAILABLE if health.unavailable else None,
         health=health,
     )
 

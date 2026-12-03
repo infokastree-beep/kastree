@@ -19,6 +19,7 @@ from app.schemas.variance import VarianceAnalysisResult, VarianceItemRecord
 from app.services.commentary import (
     COMMENTARY_MODEL,
     COMMENTARY_TEMPERATURE,
+    COMMENTARY_UNAVAILABLE,
     generate_business_health_summary,
     generate_variance_commentary,
 )
@@ -220,7 +221,7 @@ def test_variance_commentary_fallback_to_empty_after_exhausted_retries() -> None
         sleep=sleep_calls.append,
     )
 
-    assert result == VarianceCommentaryResult(commentaries={})
+    assert result == VarianceCommentaryResult(commentaries={}, unavailable=True)
     # 1 initial + 3 retries, all on gpt-4o — no gpt-4o-mini fallback.
     assert client.chat.completions.create.call_count == 4
     models = [
@@ -358,6 +359,7 @@ def test_business_health_fallback_to_empty_after_exhausted_retries() -> None:
     assert result.summary == ""
     assert result.key_points == []
     assert result.is_ai_generated is False
+    assert result.unavailable is True
     assert client.chat.completions.create.call_count == 4
     models = [
         call.kwargs["model"] for call in client.chat.completions.create.call_args_list
@@ -365,3 +367,57 @@ def test_business_health_fallback_to_empty_after_exhausted_retries() -> None:
     assert models == ["gpt-4o"] * 4
     assert "gpt-4o-mini" not in models
     assert sleep_calls == [1, 2, 4]
+
+
+def _reject_openai_client() -> None:
+    raise RuntimeError("OPENAI_API_KEY is missing")
+
+
+def test_variance_commentary_missing_key_stays_in_the_handler(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr("app.services.commentary.OpenAI", _reject_openai_client)
+    variance = VarianceAnalysisResult(
+        items=[
+            _variance_item(
+                "revenue",
+                name="Revenue",
+                direction="increase",
+                variance_pct="19.05",
+                is_material=True,
+            )
+        ]
+    )
+
+    with caplog.at_level("ERROR"):
+        result = generate_variance_commentary(variance, sleep=lambda _: None)
+
+    assert result.unavailable is True
+    assert result.commentaries == {}
+    assert result.to_jsonb()["unavailable"] is True
+    restored = VarianceCommentaryResult.model_validate(result.to_jsonb())
+    assert restored.unavailable is True
+    assert COMMENTARY_UNAVAILABLE == "commentary unavailable"
+    assert "Variance commentary unavailable after 4 gpt-4o attempts" in caplog.text
+
+
+def test_business_health_missing_key_stays_in_the_handler(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr("app.services.commentary.OpenAI", _reject_openai_client)
+
+    with caplog.at_level("ERROR"):
+        result = generate_business_health_summary(
+            [_line("revenue", "100.00")],
+            [_line("revenue", "90.00")],
+            [_line("cash", "10.00")],
+            [_line("cash", "10.00")],
+            sleep=lambda _: None,
+        )
+
+    assert result.unavailable is True
+    assert result.summary == ""
+    assert "unavailable" not in result.to_jsonb()
+    assert "Business health summary unavailable after 4 gpt-4o attempts" in caplog.text
