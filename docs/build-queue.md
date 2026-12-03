@@ -25,7 +25,7 @@ Status of the current build queue. Wording that is drawn from a public source st
 | ESG and sustainability reporting | later pack, approved as its own design, not started |
 | 16. Correction after final | design waiting approval |
 | 17. Earlier-edition pack | design waiting approval |
-| 18. Infrastructure | waiting |
+| 18. Infrastructure | design waiting approval. Pull-request tests already run. The Product 1 clients and companies policy change is a migration and is not written. Account ownership is outside the repository |
 | Deferred: disclosures library with Excel import and export; outputs matrix with Excel; per-statement options panel; in-review state with a reviewer role; fixed assets input; density option; iXBRL; other packs; consolidation; e-signatures | deferred |
 
 Housekeeping left pull request 49 open. Its environment changes are not on main. The prior-year design is on main in pull request 113, and the trial-balance switch design is on main in pull request 111. Pull request 103 is closed.
