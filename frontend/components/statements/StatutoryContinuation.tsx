@@ -13,6 +13,7 @@ import {
   statutoryWorkspaceOpen,
   type StatutoryUser,
 } from "@/lib/statutory-gate";
+import { SetPeriodStartForm } from "@/components/statements/SetPeriodStartForm";
 import { StandingWordingNotice } from "@/components/statutory/StandingWordingNotice";
 import { StatutoryOptIn } from "@/components/statutory/StatutoryOptIn";
 import { severityTag } from "@/lib/dashboard-groups";
@@ -111,6 +112,10 @@ export function StatutoryContinuation({
     FRAMEWORKS.find(
       (item) => frameworkKey(item.packId, item.packVersion) === framework,
     ) ?? FRAMEWORKS[0];
+  const canSetPeriodStart =
+    meQuery.data?.role === "owner" ||
+    meQuery.data?.role === "admin" ||
+    meQuery.data?.role === "member";
   const priorYearBlocked =
     pack?.checks.some((check) => check.code === "V-GATE-001" && !check.passed) ??
     false;
@@ -248,12 +253,19 @@ export function StatutoryContinuation({
       </div>
 
       {error ? (
-        <p
+        <div
           className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
           data-testid="statutory-error"
         >
-          {error}
-        </p>
+          <p>{error}</p>
+          {error === "This trial balance has no period start" && canSetPeriodStart ? (
+            <SetPeriodStartForm
+              tbId={tbId}
+              getToken={getToken}
+              onRecorded={() => setError(null)}
+            />
+          ) : null}
+        </div>
       ) : null}
       {busy ? <p className="text-sm text-soft">{busy}</p> : null}
 

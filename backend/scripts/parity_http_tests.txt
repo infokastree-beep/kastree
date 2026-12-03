@@ -31,6 +31,7 @@ tests/test_misc_api.py
 tests/test_organisations_api.py
 tests/test_pdf_extract_api.py
 tests/test_period_start_persistence.py
+tests/test_period_start_record.py
 tests/test_product2_access.py
 tests/test_reconciliation.py
 tests/test_report_setup.py

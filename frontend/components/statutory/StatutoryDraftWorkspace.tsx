@@ -1525,7 +1525,29 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
 
       {sectionId === "trial-balance" && trialBalanceQuery.data ? (
         <div className="space-y-6">
-          <TrialBalancePanel page={trialBalanceQuery.data} />
+          <TrialBalancePanel
+            page={trialBalanceQuery.data}
+            canSetPeriodStart={
+              canEditDetails &&
+              trialBalanceQuery.data.switch_refusal !==
+                "This statutory draft is final, locked, or frozen. The period cannot be changed."
+            }
+            getToken={getToken}
+            onRecorded={() => {
+              void queryClient.invalidateQueries({
+                queryKey: ["trial-balance-page", yearEndId],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["draft-dashboard", yearEndId],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["statutory-pack"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["statutory-preview", yearEndId],
+              });
+            }}
+          />
           <TrialBalanceSwitch
             yearEndId={yearEndId}
             page={trialBalanceQuery.data}

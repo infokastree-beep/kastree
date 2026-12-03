@@ -88,5 +88,21 @@ describe("trial balance page", () => {
     assert.match(switched, /recordedFileName/);
     assert.equal(panel.includes("method: \"POST\""), false);
     assert.equal(panel.includes("Delete"), false);
+    assert.match(panel, /This trial balance has no period start/);
+    assert.match(panel, /canSetPeriodStart/);
+    const continuation = readFileSync(
+      join(here, "../components/statements/StatutoryContinuation.tsx"),
+      "utf8",
+    );
+    assert.match(continuation, /This trial balance has no period start/);
+    assert.match(continuation, /canSetPeriodStart/);
+    assert.match(continuation, /role === "owner"/);
+    assert.match(continuation, /role === "member"/);
+    const form = readFileSync(
+      join(here, "../components/statements/SetPeriodStartForm.tsx"),
+      "utf8",
+    );
+    assert.match(form, /Set period start/);
+    assert.match(form, /\/period-start/);
   });
 });

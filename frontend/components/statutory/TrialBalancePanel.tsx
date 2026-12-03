@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SetPeriodStartForm } from "@/components/statements/SetPeriodStartForm";
 import {
   FACE_DATES_SENTENCE,
   NO_TRIAL_BALANCE_SELECTED,
@@ -16,7 +17,17 @@ function recorded(value: string | null, format?: (value: string) => string): str
   return format ? format(value) : value;
 }
 
-export function TrialBalancePanel({ page }: { page: TrialBalancePage }) {
+export function TrialBalancePanel({
+  page,
+  canSetPeriodStart = false,
+  getToken,
+  onRecorded,
+}: {
+  page: TrialBalancePage;
+  canSetPeriodStart?: boolean;
+  getToken?: () => Promise<string | null>;
+  onRecorded?: () => void;
+}) {
   if (page.trial_balance_id == null) {
     return (
       <section className="space-y-3" data-testid="statutory-trial-balance">
@@ -73,6 +84,18 @@ export function TrialBalancePanel({ page }: { page: TrialBalancePage }) {
           </dd>
         </div>
       </dl>
+      {page.period_start == null && page.trial_balance_id != null ? (
+        <div data-testid="statutory-missing-period-start">
+          <p className="text-sm text-ink">This trial balance has no period start</p>
+          {canSetPeriodStart && getToken && onRecorded ? (
+            <SetPeriodStartForm
+              tbId={page.trial_balance_id}
+              getToken={getToken}
+              onRecorded={onRecorded}
+            />
+          ) : null}
+        </div>
+      ) : null}
       <p className="text-sm text-ink-secondary" data-testid="statutory-trial-balance-face-dates">
         {FACE_DATES_SENTENCE}
       </p>
