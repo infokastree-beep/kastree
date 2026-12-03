@@ -1,46 +1,31 @@
 # Infrastructure — design
 
-Status: **waiting for approval**. Nothing in this document is built.
-
-Item 18 has three parts. Pull-request tests are already running. The Product 1 row-level security change is a migration, and this pull request does not contain that revision. The account items are ownership work outside the repository.
+Status: **approved**. Part 2 is not written. Part 3 is not a repository change.
 
 No engine change. Golden figures stay 455812.00 net assets and 157650.00 profit.
 
-## Part 1 — pull-request tests
+## Part 1 — four pull requests
 
-Leave this as it is.
+Pull-request tests already run. These four changes are separate pull requests. None of them is a migration.
 
-`.github/workflows/pr-tests.yml` already starts Postgres 15. The backend job migrates and runs pytest. The parity job migrates as the postgres superuser, provisions `findraft` as `LOGIN NOSUPERUSER NOBYPASSRLS`, and runs the files in `backend/scripts/parity_http_tests.txt`. The frontend test scripts, `ruff check app`, and `mypy --strict` on `backend/mypy_clean_modules.txt` already fail the pull request when they fail. A push to `main` already runs `verify-production-frontend.yml` against www.kastree.ie.
+**Production-image smoke.** A workflow of its own, and not a required check. It builds `infra/docker/Dockerfile.backend` and runs that image with nothing from the checkout mounted. The smoke talks to it over HTTP as `findraft` (`NOSUPERUSER`, `NOBYPASSRLS`). Fonts are named in the Dockerfile. Each contents entry is compared with the page that heading is actually on. An unacknowledged practice receives 403. Another practice's row is not returned. A second finalise, with a new idempotency key, is refused.
 
-There is no further change in this part.
+**Deploy hook.** Retry the production deploy hook only on HTTP 429 or 5xx, with backoff. Before a retry, if a deployment for that commit already exists, do not POST again.
 
-## Part 2 — Product 1 policies cast an empty org id
+**Unmerged commits.** A scheduled job lists commits that are on open pull-request branches and are not on `main`. The check that the live site serves the pushed SHA is a warning, not a failure.
 
-This part is a migration. It is not written here. Production stays on revision `o1p2q3r4s5` until that revision is approved and applied.
+**OpenAI missing key.** Variance commentary, business health, and Copilot construct the client inside the existing failure handler. The log line stays. The reader sees "commentary unavailable".
 
-`clients_org_isolation` uses `org_id = current_setting('app.current_org_id')::UUID`. `companies_org_isolation` uses the same cast inside the client lookup. There is no `NULLIF`. `set_config('app.current_org_id', ..., true)` is transaction-local, so `commit()` leaves the setting as `''`. The next statement on that connection raises `invalid input syntax for type uuid: ""`.
+## Part 2 — Product 1 policies
 
-Newer tables use `NULLIF(current_setting('app.current_org_id', true), '')::uuid`, which matches no rows when the setting is missing or empty. `audit_logs_org_isolation` already uses that form. `organisations_self_isolation` stays the strict cast. An earlier attempt to broaden that policy was rejected, and this design leaves it unchanged.
+Deferred. Recorded in `docs/tracked-gaps.md` as: all Product 1 policies in one migration with a guard, if ever. Do not write that migration. Production stays on revision `o1p2q3r4s5`.
 
-The proposed migration, when it is approved as its own pull request, replaces the cast on these two policies only:
-
-- `clients_org_isolation`: `org_id = NULLIF(current_setting('app.current_org_id', true), '')::uuid`
-- `companies_org_isolation`: the same expression in the client lookup
-
-`USING` and `WITH CHECK` both use that expression where the policy has a check. An empty or missing org id then matches no rows. A connection that forgot to set the org id updates zero rows and continues. That is the behaviour change. Application queries still filter by `org_id`. No `GRANT ALL`. No new table and no new column.
-
-The same bare cast remains on the other Product 1 policies, including `trial_balances_org_isolation`, `account_mappings_org_isolation`, the statement and variance child policies, `users`, `notifications`, `archived_records`, `subscription_events`, `organisations_self_isolation`, and `copilot_turns_org_isolation`. Those stay as they are in this part. Widening the replacement to them is a separate choice, because a partial replacement leaves the raise on any statement that touches a policy this part does not change.
-
-Tests for the migration, when it is written: as `findraft` with `NOBYPASSRLS`, a transaction that sets the org id and commits, then selects from `clients` and `companies` on the same connection, returns no rows. A transaction that sets the org id and selects before commit still returns that org's rows. Another org's id still returns no rows.
+`clients_org_isolation` and `companies_org_isolation` still cast `current_setting('app.current_org_id')` to uuid with no `NULLIF`. An empty setting raises `invalid input syntax for type uuid: ""`. That failure is loud. A `NULLIF` form on its own would match no rows, so an UPDATE or DELETE would report success and write nothing. The other Product 1 policies use the same bare cast, including trial balances, mappings, statements, users, notifications, and `organisations_self_isolation`. If this is ever changed, every one of those policies moves in the same migration, and a guard asserts `app.current_org_id` is set before any write. A test covers the write routes as `findraft`.
 
 ## Part 3 — account ownership
 
-These are account actions. There is no repository change.
-
-- Vercel project transfer. The Hobby plan allows one member, so a transfer to the business account needs Pro for the time the two members share the team. www.kastree.ie stays live on the current project.
-- `kastree.ie` registrant. The registration stays on the original account until a .ie registrant change, which needs identity verification.
-- Google Workspace for `@kastree.ie`. Deferred until the business name is settled. It is a mailbox change for GitHub, Clerk, and `PLATFORM_ADMIN_EMAILS`, done as its own task with proof that the old address loses `/admin` and the new address gains it.
+No repository change. A new Pro project on the business account already builds from this repo. Do not transfer the current Vercel project. The owner tests sign-in on a staging hostname of the new project, then moves `www.kastree.ie` and `kastree.ie`. Rollback is to point both hostnames back at the current project. The `.ie` registrant change and Google Workspace stay deferred.
 
 ## Migration
 
-Part 2 needs a new Alembic revision. This design does not add it. Parts 1 and 3 need no revision.
+None. Part 2 is not a revision in this design.
