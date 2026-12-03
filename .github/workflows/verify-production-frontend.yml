@@ -7,6 +7,9 @@
 #
 # Optional secret VERCEL_DEPLOY_HOOK_URL: POST the Production deploy hook first
 # so a stuck/wrong Git connection still gets a redeploy attempt before we wait.
+# Retry only on HTTP 429 or 5xx. Before a retry, a deployment that already
+# exists for this commit is left alone. VERCEL_TOKEN is optional; without it
+# the check is the live site SHA.
 name: Verify production frontend SHA
 
 on:
@@ -23,11 +26,18 @@ jobs:
     # Skip cleanly when the optional secret is unset (auto-deploy may still run).
     if: ${{ vars.SKIP_VERCEL_DEPLOY_HOOK != 'true' }}
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
       - name: POST Vercel Production deploy hook (optional)
         id: hook
         continue-on-error: true
         env:
           VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          EXPECTED_SHA: ${{ github.sha }}
+          VERCEL_SITE_URL: https://www.kastree.ie
+          HOOK_RESPONSE_FILE: /tmp/hook.json
         run: |
           if [ -z "${VERCEL_DEPLOY_HOOK_URL:-}" ]; then
             echo "VERCEL_DEPLOY_HOOK_URL secret not set — relying on Vercel Git auto-deploy."
@@ -38,20 +48,26 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          status=$(curl -sSL -o /tmp/hook.json -w '%{http_code}' -X POST "$VERCEL_DEPLOY_HOOK_URL")
-          echo "HTTP $status"
-          cat /tmp/hook.json || true
+          set +e
+          python3 scripts/vercel_deploy_hook.py > /tmp/hook-result.txt
+          code=$?
+          set -e
+          cat /tmp/hook-result.txt
+          status="$(sed -n 's/^status=//p' /tmp/hook-result.txt | tail -1)"
+          attempts="$(sed -n 's/^attempts=//p' /tmp/hook-result.txt | tail -1)"
+          skipped="$(sed -n 's/^skipped_retry=//p' /tmp/hook-result.txt | tail -1)"
           job_id="$(python3 -c "import json; print(json.load(open('/tmp/hook.json')).get('job',{}).get('id',''))" 2>/dev/null || true)"
           {
             echo "### Vercel deploy hook"
-            echo "- Result: **fired**"
             echo "- HTTP status: \`$status\`"
+            echo "- Attempts: \`$attempts\`"
+            echo "- Skipped a retry because a deployment already exists: \`$skipped\`"
             if [ -n "$job_id" ]; then
               echo "- Vercel job id: \`$job_id\`"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ ! "$status" =~ ^2 ]]; then
-            echo "::warning::Deploy hook returned HTTP $status — verify job will still poll live site"
+          if [ "$code" -ne 0 ]; then
+            echo "::warning::Deploy hook returned HTTP ${status:-unknown} — verify job will still poll live site"
             exit 1
           fi
           echo "skipped=false" >> "$GITHUB_OUTPUT"
