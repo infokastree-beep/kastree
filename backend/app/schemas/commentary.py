@@ -38,10 +38,16 @@ class VarianceCommentaryResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     commentaries: dict[str, CommentaryRecord]
+    # Set when the model call fails, including a missing API key. Not stored
+    # as commentary text; the API copies it onto VarianceResponse.message.
+    unavailable: bool = Field(default=False, exclude=True)
 
     def to_jsonb(self) -> dict[str, object]:
         """Serialize for PostgreSQL JSONB storage via SQLAlchemy."""
-        return self.model_dump(mode="json", exclude_none=True)
+        payload = self.model_dump(mode="json", exclude_none=True)
+        if self.unavailable:
+            payload["unavailable"] = True
+        return payload
 
 
 class BusinessHealthResult(BaseModel):
@@ -56,6 +62,9 @@ class BusinessHealthResult(BaseModel):
     is_edited: bool = False
     # BUSINESS_HEALTH_SYSTEM does not request reasoning; kept optional for display parity.
     reasoning: str | None = None
+    # Set when the model call fails. Excluded from the health payload; the
+    # response message carries the user-visible sentence.
+    unavailable: bool = Field(default=False, exclude=True)
 
     def to_jsonb(self) -> dict[str, object]:
         """Serialize for PostgreSQL JSONB / API payloads."""

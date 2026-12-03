@@ -27,6 +27,9 @@ from app.services.llm import BUSINESS_HEALTH_SYSTEM, VARIANCE_COMMENTARY_SYSTEM
 
 logger = logging.getLogger(__name__)
 
+# Shown when the model cannot be called. Exact sentence the UI renders.
+COMMENTARY_UNAVAILABLE = "commentary unavailable"
+
 # Commentary is GPT-4o only (Section 7.1). No GPT-4o-mini fallback — that model
 # is reserved for mapping tie-breaker and risk explanations.
 COMMENTARY_MODEL = "gpt-4o"
@@ -68,9 +71,9 @@ def generate_variance_commentary(
         return VarianceCommentaryResult(commentaries={})
 
     user_prompt = _build_variance_commentary_user_prompt(material_items)
-    client = openai_client if openai_client is not None else OpenAI()
 
     try:
+        client = openai_client if openai_client is not None else OpenAI()
         payload = _complete_commentary_json(
             client,
             system_prompt=VARIANCE_COMMENTARY_SYSTEM,
@@ -82,7 +85,7 @@ def generate_variance_commentary(
             "Variance commentary unavailable after 4 gpt-4o attempts: %s",
             exc,
         )
-        return VarianceCommentaryResult(commentaries={})
+        return VarianceCommentaryResult(commentaries={}, unavailable=True)
 
     return _parse_variance_commentaries(material_items, payload)
 
@@ -100,9 +103,9 @@ def generate_business_health_summary(
     user_prompt = _build_business_health_user_prompt(
         current_sopl, prior_sopl, current_sofp, prior_sofp
     )
-    client = openai_client if openai_client is not None else OpenAI()
 
     try:
+        client = openai_client if openai_client is not None else OpenAI()
         payload = _complete_commentary_json(
             client,
             system_prompt=BUSINESS_HEALTH_SYSTEM,
@@ -114,7 +117,7 @@ def generate_business_health_summary(
             "Business health summary unavailable after 4 gpt-4o attempts: %s",
             exc,
         )
-        return _empty_business_health()
+        return _empty_business_health(unavailable=True)
 
     return _parse_business_health(payload)
 
@@ -373,7 +376,7 @@ def _parse_business_health(payload: dict[str, Any]) -> BusinessHealthResult:
     )
 
 
-def _empty_business_health() -> BusinessHealthResult:
+def _empty_business_health(*, unavailable: bool = False) -> BusinessHealthResult:
     return BusinessHealthResult(
         summary="",
         key_points=[],
@@ -381,4 +384,5 @@ def _empty_business_health() -> BusinessHealthResult:
         is_ai_generated=False,
         is_edited=False,
         reasoning=None,
+        unavailable=unavailable,
     )

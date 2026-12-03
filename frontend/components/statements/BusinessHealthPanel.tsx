@@ -135,9 +135,9 @@ export function BusinessHealthPanel({
       >
         <p className="text-sm font-semibold text-ink">Business health</p>
         <p className="mt-1 text-sm text-ink-secondary">
-          AI commentary temporarily unavailable. Statements are complete —
-          refresh to retry the executive summary. Amounts are never sent to the
-          model.
+          {data.message === "commentary unavailable"
+            ? "commentary unavailable"
+            : "AI commentary temporarily unavailable. Statements are complete — refresh to retry the executive summary. Amounts are never sent to the model."}
         </p>
       </div>
     );
