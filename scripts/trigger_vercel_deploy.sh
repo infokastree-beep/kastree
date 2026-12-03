@@ -47,27 +47,38 @@ PY
 }
 
 echo "Triggering Vercel production deploy via deploy hook ..."
-status="$(curl -sSL -o "$RESPONSE_FILE" -w '%{http_code}' -X POST "$HOOK")"
-if [[ ! "$status" =~ ^2 ]]; then
-  echo "FAIL: deploy hook returned HTTP $status" >&2
-  cat "$RESPONSE_FILE" >&2
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export HOOK_RESPONSE_FILE="$RESPONSE_FILE"
+export EXPECTED_SHA="${EXPECTED_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
+export VERCEL_DEPLOY_HOOK_URL="$HOOK"
+if ! python3 "$ROOT/scripts/vercel_deploy_hook.py"; then
+  echo "FAIL: deploy hook was not accepted" >&2
+  cat "$RESPONSE_FILE" >&2 || true
   exit 1
 fi
 
-echo "OK: deploy hook accepted (HTTP $status)"
-cat "$RESPONSE_FILE"
+echo "OK: deploy hook finished"
+cat "$RESPONSE_FILE" 2>/dev/null || true
 echo ""
 
 JOB_ID="$(python3 - "$RESPONSE_FILE" <<'PY'
 import json, sys
-data = json.load(open(sys.argv[1]))
-print(data.get("job", {}).get("id", ""))
+try:
+    data = json.load(open(sys.argv[1]))
+except (OSError, json.JSONDecodeError):
+    data = {}
+job = data.get("job") if isinstance(data, dict) else None
+print(job.get("id", "") if isinstance(job, dict) else "")
 PY
 )"
 JOB_CREATED_MS="$(python3 - "$RESPONSE_FILE" <<'PY'
 import json, sys
-data = json.load(open(sys.argv[1]))
-print(data.get("job", {}).get("createdAt", ""))
+try:
+    data = json.load(open(sys.argv[1]))
+except (OSError, json.JSONDecodeError):
+    data = {}
+job = data.get("job") if isinstance(data, dict) else None
+print(job.get("createdAt", "") if isinstance(job, dict) else "")
 PY
 )"
 PROJECT_ID="$(hook_project_id)"
