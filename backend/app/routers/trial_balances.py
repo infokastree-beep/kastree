@@ -53,10 +53,13 @@ from app.services.comparative_statements import merge_comparative_face_lines
 from app.schemas.year_end import (
     AdoptedTrialBalanceResponse,
     CarriedMappingOut,
+    PeriodStartRequest,
+    PeriodStartResponse,
     StatutoryYearEndContinueRequest,
     StatutoryYearEndLink,
 )
 from app.services.adopted_trial_balance import continue_from_trial_balance
+from app.services.trial_balance_readopt import record_period_start
 from app.services.archival import archive_trial_balance_user_deleted
 from app.services.reconciliation import ReconciliationRejected
 from app.schemas.materiality import MaterialitySuggestionResponse
@@ -2046,5 +2049,32 @@ async def continue_statutory_year_end(
             )
             for line in carried
         ],
+    )
+
+
+@router.post(
+    "/{tb_id}/period-start",
+    response_model=PeriodStartResponse,
+)
+async def set_trial_balance_period_start(
+    tb_id: uuid.UUID,
+    body: PeriodStartRequest,
+    auth: Annotated[AuthContext, Depends(require_member_work)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> PeriodStartResponse:
+    """Record a missing period start. Amounts are not read or returned."""
+    try:
+        recorded = await record_period_start(
+            session,
+            org_id=auth.org_id,
+            user_id=auth.user_id,
+            trial_balance_id=tb_id,
+            period_start=body.period_start,
+        )
+    except ReconciliationRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return PeriodStartResponse(
+        period_start=recorded.period_start,
+        period_end=recorded.period_end,
     )
 

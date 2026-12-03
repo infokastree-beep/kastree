@@ -1,8 +1,8 @@
 # Set period start — design
 
-Status: **waiting for approval**. Do not build this until it is approved.
+Status: **approved and built**. Design #176, including the adopted-but-null repair.
 
-Legacy trial balances can have a null `period_start`. Continuation refuses those with "This trial balance has no period start". This design adds one action that records the start on that trial balance. It does not change amounts, mappings, or a statutory draft.
+Legacy trial balances can have a null `period_start`. Continuation refuses those with "This trial balance has no period start". This action records the start on that trial balance. It does not change amounts or mappings. An open adopted draft takes the same start on its year end. A final, locked, or frozen draft is refused.
 
 No new column. No migration. No LLM. Python dates only. Golden figures stay 455812.00 net assets and 157650.00 profit, because the engine does not change.
 
@@ -26,7 +26,9 @@ Body: `{ "period_start": "YYYY-MM-DD" }`. No other field.
 
 Who: `require_member_work`. A viewer is 403 with the sentence above.
 
-It sets `trial_balances.period_start` and nothing else. `period_end`, status, currency, `parsed_data`, `raw_data`, mappings, and every year end stay as they are.
+It sets `trial_balances.period_start`. When a year end has adopted this trial balance and none of its drafts is final, locked, or frozen, that year end's `period_start` is set in the same transaction. The draft row does not store the period. `period_end`, status, currency, `parsed_data`, `raw_data`, mappings, face dates, comparatives, and `prior_year_validated` stay as they are.
+
+Dashboard and statement checks are rebuilt on the next read from the year-end column. A non-final dashboard does not keep a check snapshot. This action does not rebuild statements and does not write a snapshot. A final snapshot is refused, so it is not left describing a different period.
 
 Response, dates only: `{ "period_start": "YYYY-MM-DD", "period_end": "YYYY-MM-DD" }`. No amounts, no account names, no file name.
 
@@ -36,13 +38,13 @@ Another organisation's id, a missing id, and a soft-deleted row are 404, "Trial 
 
 Each refusal writes nothing and writes no audit row.
 
-1. A year end has `adopted_trial_balance_id` equal to this trial balance. 409: "A statutory draft has adopted this trial balance. Use re-adopt on that draft." Re-adopt stays the way to change a period that a draft already uses. This action does not call re-adopt and does not change the year end.
+1. An adopting year end has a draft whose status is final or locked, or whose `is_frozen` is true. 409: "This statutory draft is final, locked, or frozen. The period cannot be changed." Nothing is written. An open draft (status draft, not frozen) is repaired by this action. Re-adopt is unchanged and still refuses a null start.
 2. `period_start` is already stored. 409: "This trial balance already has a period start." A second call does not overwrite it.
 3. The start is after `period_end`. 400: "Period start must be on or before period end."
 4. The span is longer than 18 months, using `period_longer_than_18_months`. 422: "This period is longer than 18 months. Statutory accounts will use these dates."
 5. The resulting span is not contiguous with the company's other periods. 409, using the sentences below.
 
-Other periods are the company's other year ends, and its other non-deleted trial balances that already have a start. A neighbour that is both a year end and a trial balance with the same period end uses the year-end sentence.
+Other periods are the company's other year ends (the year ends that adopted this trial balance are left out, so the repair does not collide with its own period end), and its other non-deleted trial balances. A neighbour that is both a year end and a trial balance with the same period end uses the year-end sentence. A trial balance whose period end is already one of those other year ends is not checked a second time.
 
 Year-end neighbours keep the re-adopt sentences:
 
@@ -57,7 +59,7 @@ A trial balance neighbour that has no year end with that period end uses the sam
 - Previous: the same "starts on / previous period ended / must start on" sentence.
 - Following: the same "ends on / following period starts / must start on" sentence.
 
-There is no year end for this trial balance, so `first_financial_period` is not read.
+`first_financial_period` is read only on the year ends that adopted this trial balance. If any of them is marked as the first period and another period already ends earlier, the existing first-period 409 fires. An unadopted trial balance does not read the flag.
 
 The pack effective date is not a refusal here. Upload already allows a start before 1 January 2026 for management accounts. Continuation still refuses that start for pack `frs102-1a-ie` `2024.09` with the existing pin sentence. Recording the date does not adopt the trial balance and does not pin a pack.
 
@@ -67,7 +69,7 @@ On the Statutory tab, inside the `statutory-error` panel, only when the panel te
 
 The sentence stays. Under it: a date field labelled "Period start" and a button "Set period start". A successful POST clears the error. The existing "Generate statutory draft" control stays; it is still the continuation call. A viewer sees the sentence and no field.
 
-The re-adopt candidate list does not gain this control. A null start stays off that list. The adopted case is the 409 above, and the draft page remains the place to re-adopt.
+The same sentence and the same form are shown on Inputs, on the trial balance panel, when the adopted page's `period_start` is null, the role can edit, and `switch_refusal` is not the lock sentence. A locked, final, or frozen draft shows the sentence and no field. The re-adopt candidate list does not gain this control. A null start stays off that list.
 
 ## Audit
 
@@ -79,11 +81,13 @@ One `audit_logs` row through `append_audit_log`.
 - `old_value`: `{ "period_start": null, "period_end": "YYYY-MM-DD" }`
 - `new_value`: `{ "period_start": "YYYY-MM-DD", "period_end": "YYYY-MM-DD" }`
 
+When year ends were updated, both values also carry `year_end_period_start`, a map of year-end id to the old start (null) and the new start.
+
 No amounts, no account names, no file name, no parsed rows.
 
-## Left as it is
+## Adopted, with a null start
 
-An adopted trial balance whose start is still null is not fixed here, and re-adopt still returns "This trial balance has no period start" without storing a date. Continuation has refused a null start since adoption learned the check, so this is a row adopted before that check, or adopted by the same-period route, which does not check the start. Closing that hole would be a change to re-adopt. It is not part of this design.
+A draft that adopted a trial balance before the start was required, or through the same-period adopt route, can still have a null start. This action repairs that row when no draft on that year end is final, locked, or frozen. The trial balance start and the year end start are written together. The next dashboard read rebuilds V-CO-011 and the other company checks from the year-end column. Face dates in `report_setup` are not rewritten. Re-adopt still returns "This trial balance has no period start" and still hides a null start from the candidate list.
 
 ## Migration
 
@@ -97,7 +101,8 @@ None. `period_start` is already on `trial_balances`.
 - A start after the end is 400 and writes nothing.
 - A span longer than 18 months is 422 with the existing sentence and writes nothing. The day before the anniversary is accepted.
 - Overlap, a previous period that does not end the day before, and a following period that does not start the day after are each 409, against a year end and against another trial balance. The column stays null.
-- A year end that has adopted this trial balance is 409 with the re-adopt sentence. The year end dates are unchanged.
+- An open draft that has adopted this trial balance stores the start on the trial balance and on the year end. `report_setup` stays null. The next dashboard read shows V-CO-011 passing from that year-end start. The audit row names the year end.
+- A final draft, a locked draft, and a frozen draft are each 409 with the lock sentence. The trial balance start and the year end start stay null, and there is no audit row.
 - A second POST, after the start is stored, is 409 and does not replace the date.
 - The Statutory tab source shows "Set period start" in the block that renders "This trial balance has no period start", and does not show it for a viewer.
 - Golden engine tests still report net assets 455812.00 and profit 157650.00.

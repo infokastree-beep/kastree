@@ -47,6 +47,8 @@ LOCK_SENTENCE = (
 NO_DRAFT = "There is no statutory draft for this period."
 ALREADY_SELECTED = "This trial balance is already selected."
 NO_PERIOD_START = "This trial balance has no period start"
+ALREADY_HAS_START = "This trial balance already has a period start."
+INVERTED_PERIOD = "Period start must be on or before period end."
 ADJUSTMENTS_NOTICE = (
     "This draft's adjustments were made against a different trial balance"
 )
@@ -313,9 +315,14 @@ def _spans_overlap(other: YearEnd, start: date, end: date) -> bool:
     return other.period_start <= end and start <= other.period_end
 
 
-def _contiguity_refusal(
-    year_end: YearEnd, others: Sequence[YearEnd], start: date, end: date
+def period_contiguity_refusal(
+    others: Sequence[YearEnd],
+    start: date,
+    end: date,
+    *,
+    first_financial_period: bool,
 ) -> str | None:
+    """Contiguity against other year ends. The caller omits the year end being repaired."""
     for other in others:
         if other.period_end == end:
             return (
@@ -339,7 +346,7 @@ def _contiguity_refusal(
                 f"The previous period ended on {prior.period_end.isoformat()}. "
                 f"The next period must start on {required.isoformat()}."
             )
-    if year_end.first_financial_period and previous:
+    if first_financial_period and previous:
         prior = max(previous, key=lambda other: other.period_end)
         return (
             "This draft is marked as the company's first financial period, "
@@ -356,6 +363,66 @@ def _contiguity_refusal(
                     f"The following period starts on {nxt.period_start.isoformat()}. "
                     f"The following period must start on {required.isoformat()}."
                 )
+    return None
+
+
+def _contiguity_refusal(
+    year_end: YearEnd, others: Sequence[YearEnd], start: date, end: date
+) -> str | None:
+    return period_contiguity_refusal(
+        others,
+        start,
+        end,
+        first_financial_period=year_end.first_financial_period,
+    )
+
+
+def _trial_balance_period_refusal(
+    neighbours: Sequence[TrialBalance],
+    covered_period_ends: set[date],
+    start: date,
+    end: date,
+) -> str | None:
+    """Contiguity against trial balances that are not already a year end."""
+    relevant = [row for row in neighbours if row.period_end not in covered_period_ends]
+    for row in relevant:
+        if row.period_start is None:
+            if start <= row.period_end <= end:
+                return (
+                    "This period overlaps the trial balance that ends on "
+                    f"{row.period_end.isoformat()}."
+                )
+            continue
+        if row.period_start <= end and start <= row.period_end:
+            return (
+                "This period overlaps the trial balance that ends on "
+                f"{row.period_end.isoformat()}."
+            )
+    previous = [
+        row for row in relevant if row.period_start is not None and row.period_end < end
+    ]
+    if previous:
+        prior = max(previous, key=lambda row: row.period_end)
+        required = prior.period_end + timedelta(days=1)
+        if start != required:
+            return (
+                f"This trial balance starts on {start.isoformat()}. "
+                f"The previous period ended on {prior.period_end.isoformat()}. "
+                f"The next period must start on {required.isoformat()}."
+            )
+    following = [
+        row for row in relevant if row.period_start is not None and row.period_end > end
+    ]
+    if following:
+        nxt = min(following, key=lambda row: row.period_end)
+        nxt_start = nxt.period_start
+        required = end + timedelta(days=1)
+        if nxt_start is not None and nxt_start != required:
+            return (
+                f"This trial balance ends on {end.isoformat()}. "
+                f"The following period starts on {nxt_start.isoformat()}. "
+                f"The following period must start on {required.isoformat()}."
+            )
     return None
 
 
@@ -730,3 +797,132 @@ async def confirm_adjustments(
         row_version=draft.row_version,
         adjustments_notice=None,
     )
+
+
+@dataclass(frozen=True)
+class PeriodStartRecorded:
+    period_start: date
+    period_end: date
+
+
+async def record_period_start(
+    session: AsyncSession,
+    *,
+    org_id: uuid.UUID,
+    user_id: uuid.UUID | None,
+    trial_balance_id: uuid.UUID,
+    period_start: date,
+) -> PeriodStartRecorded:
+    """Store a missing period start. An open adopted draft takes the same date.
+
+    The draft row does not store the period. When a year end has adopted this
+    trial balance, that year end's ``period_start`` is set in the same
+    transaction. Dashboard and statement checks are built on the next read
+    from that column. This function does not rebuild statements, does not
+    write a check snapshot, and does not change face dates or comparatives.
+    A final, locked, or frozen draft is refused so its snapshot stays put.
+    """
+    await aset_rls_org_id(session, org_id)
+    tb = await session.get(TrialBalance, trial_balance_id)
+    company = None if tb is None else await session.get(Company, tb.company_id)
+    if (
+        tb is None
+        or tb.is_deleted
+        or company is None
+        or company.is_deleted
+        or company.org_id != org_id
+    ):
+        raise ReconciliationRejected("Trial balance not found", 404)
+    if tb.period_start is not None:
+        raise ReconciliationRejected(ALREADY_HAS_START, 409)
+    if period_start > tb.period_end:
+        raise ReconciliationRejected(INVERTED_PERIOD, 400)
+    if period_longer_than_18_months(period_start, tb.period_end):
+        raise ReconciliationRejected(PERIOD_TOO_LONG, 422)
+
+    adopting = list(
+        (
+            await session.scalars(
+                select(YearEnd).where(
+                    YearEnd.org_id == org_id,
+                    YearEnd.company_id == company.id,
+                    YearEnd.adopted_trial_balance_id == tb.id,
+                )
+            )
+        ).all()
+    )
+    for year_end in adopting:
+        drafts = await _drafts_for(session, org_id=org_id, year_end_id=year_end.id)
+        locked = period_change_refusal(drafts)
+        if locked is not None:
+            raise ReconciliationRejected(locked, 409)
+
+    other_year_ends = select(YearEnd).where(
+        YearEnd.org_id == org_id,
+        YearEnd.company_id == company.id,
+    )
+    if adopting:
+        other_year_ends = other_year_ends.where(
+            YearEnd.id.not_in([row.id for row in adopting])
+        )
+    others = list((await session.scalars(other_year_ends)).all())
+    overlap = period_contiguity_refusal(
+        others,
+        period_start,
+        tb.period_end,
+        first_financial_period=any(row.first_financial_period for row in adopting),
+    )
+    if overlap is not None:
+        raise ReconciliationRejected(overlap, 409)
+    neighbours = list(
+        (
+            await session.scalars(
+                select(TrialBalance).where(
+                    TrialBalance.company_id == company.id,
+                    TrialBalance.is_deleted.is_(False),
+                    TrialBalance.id != tb.id,
+                )
+            )
+        ).all()
+    )
+    covered = {row.period_end for row in others}
+    tb_overlap = _trial_balance_period_refusal(
+        neighbours, covered, period_start, tb.period_end
+    )
+    if tb_overlap is not None:
+        raise ReconciliationRejected(tb_overlap, 409)
+
+    old_year_starts = {
+        str(row.id): (
+            None if row.period_start is None else row.period_start.isoformat()
+        )
+        for row in adopting
+    }
+    tb.period_start = period_start
+    for year_end in adopting:
+        year_end.period_start = period_start
+    old_value: dict[str, object] = {
+        "period_start": None,
+        "period_end": tb.period_end.isoformat(),
+    }
+    new_value: dict[str, object] = {
+        "period_start": period_start.isoformat(),
+        "period_end": tb.period_end.isoformat(),
+    }
+    if adopting:
+        old_value["year_end_period_start"] = old_year_starts
+        new_value["year_end_period_start"] = {
+            str(row.id): period_start.isoformat() for row in adopting
+        }
+    await append_audit_log(
+        session,
+        org_id=org_id,
+        user_id=user_id,
+        action="period_start_recorded",
+        entity_type="trial_balance",
+        entity_id=tb.id,
+        old_value=old_value,
+        new_value=new_value,
+    )
+    await session.flush()
+    return PeriodStartRecorded(period_start=period_start, period_end=tb.period_end)

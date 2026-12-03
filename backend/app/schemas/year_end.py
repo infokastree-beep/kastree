@@ -966,6 +966,21 @@ class StatutorySublineConfirmRequest(BaseModel):
     lines: list[StatutorySublineChoiceIn]
 
 
+class PeriodStartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    period_start: date
+
+
+class PeriodStartResponse(BaseModel):
+    """Dates only. The trial balance amounts are not returned."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    period_start: date
+    period_end: date
+
+
 class AdoptedTrialBalanceResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
