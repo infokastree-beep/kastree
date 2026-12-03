@@ -13,6 +13,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     shared-mime-info \
     tesseract-ocr \
     tesseract-ocr-eng \
+    fonts-liberation \
+    fontconfig \
+ && printf '%s\n' \
+    '<?xml version="1.0"?>' \
+    '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">' \
+    '<fontconfig>' \
+    '  <alias>' \
+    '    <family>sans-serif</family>' \
+    '    <prefer><family>Liberation Sans</family></prefer>' \
+    '  </alias>' \
+    '</fontconfig>' \
+    > /etc/fonts/conf.d/99-kastree-sans.conf \
+ && fc-cache -f \
  && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt .
