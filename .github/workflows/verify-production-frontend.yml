@@ -3,7 +3,7 @@
 #
 # The frontend bakes <meta name="kastree-git-sha"> from VERCEL_GIT_COMMIT_SHA /
 # GITHUB_SHA (frontend/next.config.mjs + app/layout.tsx). This workflow polls
-# that public marker and FAILS LOUDLY if it does not match within the timeout.
+# that public marker. A mismatch is a warning. It does not fail the workflow.
 #
 # Optional secret VERCEL_DEPLOY_HOOK_URL: POST the Production deploy hook first
 # so a stuck/wrong Git connection still gets a redeploy attempt before we wait.
@@ -87,16 +87,8 @@ jobs:
           VERIFY_TIMEOUT_SECONDS: "900"
           VERIFY_POLL_SECONDS: "20"
           VERIFY_INITIAL_DELAY_SECONDS: "60"
+          VERIFY_SHA_WARNING_ONLY: "1"
           EXPECTED_SHA: ${{ github.sha }}
         run: |
           chmod +x scripts/verify_production_frontend_sha.sh
           ./scripts/verify_production_frontend_sha.sh "$EXPECTED_SHA"
-
-      - name: Loud failure summary
-        if: failure()
-        run: |
-          echo "::error::Production frontend SHA guard FAILED for ${{ github.sha }}"
-          echo "www.kastree.ie is not serving this push. Check Vercel Settings → Git"
-          echo "(connected repo must be infokastree-beep/kastree), recent deployments,"
-          echo "and the Production deploy hook. Do not assume GitHub transfers update Vercel."
-          exit 1

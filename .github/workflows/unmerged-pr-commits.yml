@@ -1,0 +1,30 @@
+# List commits that are on an open pull-request branch and are not on main.
+# A non-empty list is a warning. It does not fail the run. Open pull requests
+# are expected; this is the list, not a gate.
+name: Unmerged pull request commits
+
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch main
+        run: git fetch --quiet origin main
+
+      - name: List commits that are not on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/list_unmerged_pr_commits.py "$GITHUB_STEP_SUMMARY"

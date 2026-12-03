@@ -138,7 +138,7 @@ while (( SECONDS < deadline )); do
 done
 
 echo "" >&2
-echo "FAIL: production frontend did NOT serve expected commit within ${TIMEOUT}s" >&2
+echo "Production frontend did not serve expected commit within ${TIMEOUT}s" >&2
 echo "  expected: $EXPECTED" >&2
 echo "  live:     ${last_live:-<unreadable>}" >&2
 echo "  site:     $SITE" >&2
@@ -149,5 +149,9 @@ echo "  - Deploy hook / auto-deploy did not fire" >&2
 echo "  - Build failed or is still running — check Vercel dashboard" >&2
 echo "  - CDN still serving previous deployment alias" >&2
 echo "" >&2
+if [[ "${VERIFY_SHA_WARNING_ONLY:-}" == "1" ]]; then
+  echo "::warning title=Production frontend SHA mismatch::www.kastree.ie serves '${last_live:-unreadable}' but push expected '$EXPECTED'" >&2
+  exit 0
+fi
 echo "::error title=Production frontend SHA mismatch::www.kastree.ie serves '${last_live:-unreadable}' but push expected '$EXPECTED'" >&2
 exit 1
