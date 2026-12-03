@@ -1,0 +1,109 @@
+# Build the production image and smoke it over HTTP.
+#
+# This job is not a required check. Pull-request tests run against the
+# checkout, which is how a missing engine directory once passed. This job
+# builds infra/docker/Dockerfile.backend and runs pytest inside that image
+# with no checkout directory mounted. Branch protection must not require
+# this workflow until it has stayed green.
+name: Production image smoke
+
+on:
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache/restore@v4
+        id: postgres-cache
+        with:
+          path: /tmp/postgres-15.tar.gz
+          key: postgres-15-${{ runner.os }}-v1
+
+      - uses: ./.github/actions/pull-postgres
+        id: image
+        with:
+          start: "true"
+          cache-hit: ${{ steps.postgres-cache.outputs.cache-hit }}
+          postgres-user: postgres
+          postgres-password: local
+          postgres-db: findraft_ci
+
+      - uses: actions/cache/save@v4
+        if: steps.image.outputs.pulled == 'true'
+        continue-on-error: true
+        with:
+          path: /tmp/postgres-15.tar.gz
+          key: postgres-15-${{ runner.os }}-v1
+
+      - name: PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+
+      - name: Build the production image
+        run: |
+          docker build \
+            --file infra/docker/Dockerfile.backend \
+            --build-arg GIT_SHA="${{ github.sha }}" \
+            --tag kastree-api:smoke \
+            .
+
+      - name: Create the production login
+        run: |
+          psql "postgresql://postgres:local@localhost:5432/findraft_ci" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE findraft LOGIN PASSWORD 'local' NOSUPERUSER NOBYPASSRLS;
+          SQL
+
+      - name: Migrate from the image
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL_SYNC="postgresql://postgres:local@127.0.0.1:5432/findraft_ci" \
+            --entrypoint alembic \
+            kastree-api:smoke \
+            upgrade a1b2c3d4e5f6
+          mkdir -p /tmp/image-scripts
+          cid="$(docker create kastree-api:smoke)"
+          docker cp "$cid:/app/scripts/bootstrap_stripe_rls_lookup.sql" /tmp/image-scripts/
+          docker cp "$cid:/app/scripts/provision_findraft_app_role.sql" /tmp/image-scripts/
+          docker cp "$cid:/app/scripts/findraft_table_privileges.sql" /tmp/image-scripts/
+          docker rm "$cid"
+          psql "postgresql://postgres:local@localhost:5432/findraft_ci" -v ON_ERROR_STOP=1 \
+            -f /tmp/image-scripts/bootstrap_stripe_rls_lookup.sql
+          docker run --rm --network host \
+            -e DATABASE_URL_SYNC="postgresql://postgres:local@127.0.0.1:5432/findraft_ci" \
+            --entrypoint alembic \
+            kastree-api:smoke \
+            upgrade head
+          psql "postgresql://postgres:local@localhost:5432/findraft_ci" \
+            -v ON_ERROR_STOP=1 \
+            -v findraft_password=local \
+            -v database_name=findraft_ci \
+            -f /tmp/image-scripts/provision_findraft_app_role.sql
+
+      - name: Confirm the login
+        run: |
+          psql "postgresql://findraft:local@localhost:5432/findraft_ci" -v ON_ERROR_STOP=1 -c \
+            "SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user;"
+
+      - name: Smoke through HTTP inside the image
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL="postgresql+asyncpg://findraft:local@127.0.0.1:5432/findraft_ci" \
+            -e DATABASE_URL_SYNC="postgresql://findraft:local@127.0.0.1:5432/findraft_ci" \
+            -e DATABASE_OWNER_URL="postgresql://postgres:local@127.0.0.1:5432/findraft_ci" \
+            -e APP_ENV="production" \
+            -e PRODUCTION_IMAGE_SMOKE="1" \
+            -e PYTHONPATH="/app" \
+            --entrypoint bash \
+            kastree-api:smoke \
+            -c 'apt-get update && apt-get install -y --no-install-recommends poppler-utils && python -m pytest tests/test_production_image_smoke.py --tb=short -rP'
