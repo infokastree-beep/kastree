@@ -23,7 +23,10 @@ from app.services.draft_workflow import (
 )
 from findraft.models.adjustments import AdjustmentJournal, AdjustmentLine, DisclosureAnswer
 from findraft.models.year_end import YearEnd
+from app.services.org_provisioning import provision_first_signup
+from tests.conftest import auth_headers, make_access_token
 from tests.test_prior_year_comparatives import _draft, _open_year, _pack, _print_role
+from tests.test_role_enforcement import _FORBIDDEN, _set_role
 
 
 def _row(org_id: uuid.UUID, draft_id: uuid.UUID) -> dict[str, object]:
@@ -298,3 +301,91 @@ async def test_supersede_refuses_a_draft_and_a_blank_reason(
                 reason="Needed",
             )
         assert not_final.value.status_code == 409
+
+
+def _final_for(
+    *,
+    org_id: uuid.UUID,
+    company_id: uuid.UUID,
+    year_end_id: str,
+    pack_id: str,
+    pack_version: str,
+) -> uuid.UUID:
+    draft_id = _draft(
+        org_id=org_id,
+        company_id=company_id,
+        year_end_id=year_end_id,
+        pack_id=pack_id,
+        pack_version=pack_version,
+        status="draft",
+    )
+    _mark_final(org_id, draft_id)
+    return draft_id
+
+
+@pytest.mark.asyncio
+async def test_supersede_route_is_owner_or_admin(
+    api_client: AsyncClient,
+    provisioned_org: dict[str, object],
+) -> None:
+    _print_role()
+    org_id = provisioned_org["org_id"]
+    user_id = provisioned_org["user_id"]
+    assert isinstance(org_id, uuid.UUID)
+    assert isinstance(user_id, uuid.UUID)
+    year_end_id, headers, company_id = await _open_year(
+        api_client, provisioned_org, end="2026-10-31"
+    )
+    pack_id, pack_version = await _pack(api_client, headers, year_end_id)
+    draft_id = _final_for(
+        org_id=org_id,
+        company_id=company_id,
+        year_end_id=year_end_id,
+        pack_id=pack_id,
+        pack_version=pack_version,
+    )
+    path = f"/year-ends/{year_end_id}/drafts/{draft_id}/supersede"
+    _set_role(org_id=org_id, user_id=user_id, role="member")
+    member = await api_client.post(
+        path, headers=headers, json={"row_version": 1, "reason": "Wrong code"}
+    )
+    assert member.status_code == 403, member.text
+    assert member.json()["detail"] == _FORBIDDEN
+    _set_role(org_id=org_id, user_id=user_id, role="owner")
+    opened = await api_client.post(
+        path, headers=headers, json={"row_version": 1, "reason": "Wrong code"}
+    )
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["version_number"] == 2
+    assert opened.json()["status"] == "draft"
+    again = await api_client.post(
+        path, headers=headers, json={"row_version": 1, "reason": "Wrong code"}
+    )
+    assert again.status_code == 409, again.text
+    assert again.json()["detail"] == CORRECTION_OPEN
+    suffix = uuid.uuid4().hex[:10]
+    clerk_org_id = f"org_supersede_{suffix}"
+    clerk_user_id = f"user_supersede_{suffix}"
+    with SyncSessionLocal() as session:
+        other = provision_first_signup(
+            session,
+            clerk_org_id=clerk_org_id,
+            org_name="Other practice",
+            clerk_user_id=clerk_user_id,
+            email=f"supersede-{suffix}@example.com",
+        )
+        session.commit()
+        other_org_id = other.organisation.id
+    hidden = await api_client.post(
+        path,
+        headers=auth_headers(
+            make_access_token(
+                clerk_user_id=clerk_user_id,
+                clerk_org_id=clerk_org_id,
+                org_uuid=other_org_id,
+            )
+        ),
+        json={"row_version": 1, "reason": "Wrong code"},
+    )
+    assert hidden.status_code == 404, hidden.text
+    assert hidden.json()["detail"] == "Year end not found"
