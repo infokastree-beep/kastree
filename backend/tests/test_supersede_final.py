@@ -303,6 +303,60 @@ async def test_supersede_refuses_a_draft_and_a_blank_reason(
         assert not_final.value.status_code == 409
 
 
+@pytest.mark.asyncio
+async def test_supersede_refuses_a_non_latest_final(
+    api_client: AsyncClient,
+    provisioned_org: dict[str, object],
+) -> None:
+    _print_role()
+    org_id = provisioned_org["org_id"]
+    user_id = provisioned_org["user_id"]
+    assert isinstance(org_id, uuid.UUID)
+    assert isinstance(user_id, uuid.UUID)
+    year_end_id, _headers, company_id = await _open_year(
+        api_client, provisioned_org, end="2026-08-31"
+    )
+    pack_id, pack_version = await _pack(api_client, _headers, year_end_id)
+    older = _draft(
+        org_id=org_id,
+        company_id=company_id,
+        year_end_id=year_end_id,
+        pack_id=pack_id,
+        pack_version=pack_version,
+        status="final",
+        version_number=1,
+        snapshot={"canonical_current": {"CASH": "10.00"}},
+    )
+    latest = _draft(
+        org_id=org_id,
+        company_id=company_id,
+        year_end_id=year_end_id,
+        pack_id=pack_id,
+        pack_version=pack_version,
+        status="final",
+        version_number=2,
+        snapshot={"canonical_current": {"CASH": "20.00"}},
+    )
+    before = _row(org_id, older)
+    async with AsyncSessionLocal() as session:
+        await aset_rls_org_id(session, org_id)
+        year_end = await session.get(YearEnd, uuid.UUID(year_end_id))
+        assert year_end is not None
+        with pytest.raises(DraftRejected, match=CORRECTION_OPEN) as refused:
+            await supersede_final(
+                session,
+                org_id=org_id,
+                year_end=year_end,
+                draft_id=older,
+                row_version=1,
+                user_id=user_id,
+                reason="The earlier final was the wrong one",
+            )
+        assert refused.value.status_code == 409
+    assert _row(org_id, older) == before
+    assert latest != older
+
+
 def _final_for(
     *,
     org_id: uuid.UUID,
