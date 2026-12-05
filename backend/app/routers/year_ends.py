@@ -126,6 +126,7 @@ from app.schemas.year_end import (
     NoteLibraryResponse,
     NoteLibraryMutationResponse,
     FinaliseRequest,
+    SupersedeFinalRequest,
     DraftListItem,
     DraftListResponse,
     DraftStatusResponse,
@@ -196,6 +197,7 @@ from app.services.draft_workflow import (
     notes_for_draft,
     new_version_from_locked,
     post_adjustment,
+    supersede_final,
     recompute_draft,
     set_disclosure_answer,
     set_note_block,
@@ -2840,6 +2842,37 @@ async def post_draft_finalise(
     except Exception as exc:
         raise _unexpected_finalise_error(exc) from exc
     return FinaliseResponse.model_validate(stored)
+
+
+@router.post(
+    "/{year_end_id}/drafts/{draft_id}/supersede",
+    response_model=NewDraftVersionResponse,
+)
+async def post_supersede_final(
+    year_end_id: uuid.UUID,
+    draft_id: uuid.UUID,
+    body: SupersedeFinalRequest,
+    auth: Annotated[AuthContext, Depends(require_client_admin)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> NewDraftVersionResponse:
+    """Owner or admin opens a correction. The FINAL row is not updated."""
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    try:
+        created = await supersede_final(
+            session,
+            org_id=auth.org_id,
+            year_end=year_end,
+            draft_id=draft_id,
+            row_version=body.row_version,
+            user_id=auth.user_id,
+            reason=body.reason,
+        )
+    except DraftRejected as exc:
+        raise _draft_error(exc) from exc
+    return NewDraftVersionResponse.model_validate(created)
 
 
 @router.post(

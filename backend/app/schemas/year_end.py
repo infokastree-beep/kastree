@@ -753,6 +753,15 @@ class FinaliseRequest(BaseModel):
     reviewed_carried_disclosures: bool = False
 
 
+class SupersedeFinalRequest(BaseModel):
+    """Open a correction from a FINAL draft. The reason is stored on the audit row."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    row_version: int = Field(ge=1)
+    reason: str = Field(min_length=1, max_length=2000)
+
+
 class DraftStatusResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
