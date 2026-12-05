@@ -195,6 +195,7 @@ from app.services.draft_workflow import (
     lock_draft,
     mark_remaining_disclosures_no,
     notes_for_draft,
+    correction_is_open,
     new_version_from_locked,
     post_adjustment,
     supersede_final,
@@ -859,6 +860,9 @@ async def get_working_draft(
         tb_version_id=draft.tb_version_id,
         mapping_notice=notice,
         frozen=draft.is_frozen,
+        correction_in_progress=await correction_is_open(
+            session, org_id=auth.org_id, year_end_id=year_end.id
+        ),
     )
 
 

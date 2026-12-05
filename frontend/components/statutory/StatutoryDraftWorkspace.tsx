@@ -126,6 +126,7 @@ type WorkingDraft = {
   tb_version_id: string | null;
   mapping_notice: string | null;
   frozen: boolean;
+  correction_in_progress?: boolean;
 };
 
 type DashboardCheck = {
@@ -1185,6 +1186,14 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       <div className="min-w-0 flex-1 space-y-6">
       <div className="space-y-3">
       <StandingWordingNotice place="workspace-header" />
+      {draft?.correction_in_progress ? (
+        <p
+          className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+          data-testid="correction-in-progress"
+        >
+          Correction in progress
+        </p>
+      ) : null}
       {showUnbuiltNotice && unbuiltMessage ? (
         <p
           className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"

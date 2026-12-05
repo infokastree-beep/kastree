@@ -125,8 +125,8 @@ def _mark_final(org_id: uuid.UUID, draft_id: uuid.UUID) -> None:
                 "id": draft_id,
                 "snapshot": (
                     '{"watermark":"FINAL","canonical_current":'
-                    '{"NET_ASSETS":"455812.00","PROFIT":"157650.00",'
-                    '"RETAINED_EARNINGS":"455712.00"},'
+                    '{"CASH":"10.00","NET_ASSETS":"455812.00",'
+                    '"PROFIT":"157650.00","RETAINED_EARNINGS":"455712.00"},'
                     '"composed_docx":{"watermark":"FINAL"}}'
                 ),
                 "inputs": "c" * 64,
@@ -303,6 +303,60 @@ async def test_supersede_refuses_a_draft_and_a_blank_reason(
         assert not_final.value.status_code == 409
 
 
+@pytest.mark.asyncio
+async def test_supersede_refuses_a_non_latest_final(
+    api_client: AsyncClient,
+    provisioned_org: dict[str, object],
+) -> None:
+    _print_role()
+    org_id = provisioned_org["org_id"]
+    user_id = provisioned_org["user_id"]
+    assert isinstance(org_id, uuid.UUID)
+    assert isinstance(user_id, uuid.UUID)
+    year_end_id, _headers, company_id = await _open_year(
+        api_client, provisioned_org, end="2026-08-31"
+    )
+    pack_id, pack_version = await _pack(api_client, _headers, year_end_id)
+    older = _draft(
+        org_id=org_id,
+        company_id=company_id,
+        year_end_id=year_end_id,
+        pack_id=pack_id,
+        pack_version=pack_version,
+        status="final",
+        version_number=1,
+        snapshot={"canonical_current": {"CASH": "10.00"}},
+    )
+    latest = _draft(
+        org_id=org_id,
+        company_id=company_id,
+        year_end_id=year_end_id,
+        pack_id=pack_id,
+        pack_version=pack_version,
+        status="final",
+        version_number=2,
+        snapshot={"canonical_current": {"CASH": "20.00"}},
+    )
+    before = _row(org_id, older)
+    async with AsyncSessionLocal() as session:
+        await aset_rls_org_id(session, org_id)
+        year_end = await session.get(YearEnd, uuid.UUID(year_end_id))
+        assert year_end is not None
+        with pytest.raises(DraftRejected, match=CORRECTION_OPEN) as refused:
+            await supersede_final(
+                session,
+                org_id=org_id,
+                year_end=year_end,
+                draft_id=older,
+                row_version=1,
+                user_id=user_id,
+                reason="The earlier final was the wrong one",
+            )
+        assert refused.value.status_code == 409
+    assert _row(org_id, older) == before
+    assert latest != older
+
+
 def _final_for(
     *,
     org_id: uuid.UUID,
@@ -389,3 +443,78 @@ async def test_supersede_route_is_owner_or_admin(
     )
     assert hidden.status_code == 404, hidden.text
     assert hidden.json()["detail"] == "Year end not found"
+
+
+@pytest.mark.asyncio
+async def test_open_correction_blocks_roll_forward_and_keeps_the_word_file(
+    api_client: AsyncClient,
+    provisioned_org: dict[str, object],
+) -> None:
+    _print_role()
+    org_id = provisioned_org["org_id"]
+    assert isinstance(org_id, uuid.UUID)
+    year_end_id, headers, company_id = await _open_year(
+        api_client, provisioned_org, end="2026-09-30"
+    )
+    pack_id, pack_version = await _pack(api_client, headers, year_end_id)
+    draft_id = _final_for(
+        org_id=org_id,
+        company_id=company_id,
+        year_end_id=year_end_id,
+        pack_id=pack_id,
+        pack_version=pack_version,
+    )
+    opened = await api_client.post(
+        f"/year-ends/{year_end_id}/drafts/{draft_id}/supersede",
+        headers=headers,
+        json={"row_version": 1, "reason": "Wrong code"},
+    )
+    assert opened.status_code == 200, opened.text
+    working = await api_client.get(f"/year-ends/{year_end_id}/draft", headers=headers)
+    assert working.status_code == 200, working.text
+    assert working.json()["correction_in_progress"] is True
+    assert working.json()["status"] == "draft"
+    preview = await api_client.post(
+        f"/year-ends/{year_end_id}/start-next-year",
+        headers=headers,
+        json={"confirm": False},
+    )
+    assert preview.status_code == 409, preview.text
+    assert preview.json()["detail"] == "Finalise the correction first."
+    confirmed = await api_client.post(
+        f"/year-ends/{year_end_id}/start-next-year",
+        headers=headers,
+        json={"confirm": True},
+    )
+    assert confirmed.status_code == 409, confirmed.text
+    assert confirmed.json()["detail"] == "Finalise the correction first."
+    with SyncSessionLocal() as session:
+        set_rls_org_id(session, org_id)
+        session.execute(
+            text(
+                """
+                UPDATE companies
+                SET country_of_incorporation = 'IE'
+                WHERE id = :id
+                """
+            ),
+            {"id": company_id},
+        )
+        session.commit()
+    word = await api_client.post(
+        f"/year-ends/{year_end_id}/drafts/{draft_id}/document.docx",
+        headers={**headers, "Idempotency-Key": "old-final-word"},
+    )
+    assert word.status_code == 202, word.text
+    with SyncSessionLocal() as session:
+        set_rls_org_id(session, org_id)
+        watermark = session.execute(
+            text(
+                """
+                SELECT watermark FROM findraft_render_jobs
+                WHERE draft_id = :id
+                """
+            ),
+            {"id": draft_id},
+        ).scalar_one()
+    assert watermark == "FINAL"

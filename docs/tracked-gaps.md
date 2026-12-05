@@ -85,6 +85,10 @@ The next design is a supersede, not an edit:
 9. `start-next-year` refuses while a successor draft is open, with "Finalise the correction first."
 10. The year-end screen shows "Correction in progress" while the successor is a draft. The drafts list shows "Superseded by version N", worked out when the page loads, not stored. The old FINAL stays downloadable from the drafts list. Word is the per-draft route. There is no per-draft PDF route.
 
+## No PDF for a superseded FINAL (Word only)
+
+A superseded FINAL stays downloadable as Word from the drafts list. There is no per-draft PDF route, so that old FINAL has no PDF. The year-end PDF follows the successor. Gap: no PDF for a superseded FINAL, Word only.
+
 ## Pre-launch checklist
 
 Do these before the product takes payments or a real client uses Product 2.

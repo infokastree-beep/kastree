@@ -803,6 +803,7 @@ class WorkingDraftResponse(BaseModel):
     tb_version_id: uuid.UUID | None
     mapping_notice: str | None = None
     frozen: bool = False
+    correction_in_progress: bool = False
 
 
 class NewDraftVersionResponse(BaseModel):

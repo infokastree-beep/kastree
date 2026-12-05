@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiError, apiFetch } from "@/lib/api";
+import { downloadDraftWord, WORD_DOWNLOAD_LABEL } from "@/lib/draft-word";
+import { supersededByVersion } from "@/lib/supersede-label";
 import { StartNextYear } from "@/components/statutory/StartNextYear";
 
 type DraftRow = {
@@ -45,6 +48,7 @@ export function DraftList({
   canStartNextYear: boolean;
 }) {
   const { getToken } = useAuth();
+  const [wordError, setWordError] = useState<string | null>(null);
   const page = useQuery({
     queryKey: ["draft-list", yearEndId],
     queryFn: () =>
@@ -86,13 +90,23 @@ export function DraftList({
                 <th className="px-2 py-2 font-medium">Status</th>
                 <th className="px-2 py-2 font-medium">Locked or frozen</th>
                 <th className="px-2 py-2 font-medium">Open</th>
+                <th className="px-2 py-2 font-medium">Download</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {rows.map((row) => {
+                const later = supersededByVersion(rows, row);
+                return (
                 <tr key={row.draft_id} className="border-b border-line">
                   <td className="px-2 py-2">{row.version_number}</td>
-                  <td className="px-2 py-2">{row.status}</td>
+                  <td className="px-2 py-2">
+                    {row.status}
+                    {later !== null ? (
+                      <span className="mt-1 block text-ink-secondary" data-testid="superseded-label">
+                        Superseded by version {later}
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="px-2 py-2">{marks(row)}</td>
                   <td className="px-2 py-2">
                     <Link
@@ -102,12 +116,44 @@ export function DraftList({
                       Open
                     </Link>
                   </td>
+                  <td className="px-2 py-2">
+                    {row.status === "final" ? (
+                      <button
+                        type="button"
+                        className="font-medium text-ink underline"
+                        onClick={() => {
+                          setWordError(null);
+                          void downloadDraftWord(
+                            yearEndId,
+                            row.draft_id,
+                            getToken,
+                          ).catch((error: unknown) => {
+                            setWordError(
+                              error instanceof Error
+                                ? error.message
+                                : "The Word file could not be prepared.",
+                            );
+                          });
+                        }}
+                      >
+                        {WORD_DOWNLOAD_LABEL}
+                      </button>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
+      {wordError ? (
+        <p className="text-sm text-red-800" data-testid="draft-list-word-error">
+          {wordError}
+        </p>
+      ) : null}
     </section>
   );
 }

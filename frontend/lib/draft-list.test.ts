@@ -14,6 +14,10 @@ const start = readFileSync(
 test("open stays on a section query and start next year is the only extra action", () => {
   assert.match(list, /\/draft\?section=review/);
   assert.match(list, /StartNextYear/);
+  assert.match(list, /Superseded by version/);
+  assert.match(list, /WORD_DOWNLOAD_LABEL/);
+  assert.match(list, /downloadDraftWord/);
+  assert.equal(list.includes(".pdf"), false);
   assert.match(start, /Start next year/);
   assert.match(start, /carries_over/);
   assert.match(start, /preparer_must/);
