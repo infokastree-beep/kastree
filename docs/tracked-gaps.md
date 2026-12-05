@@ -80,6 +80,10 @@ The next design is a supersede, not an edit:
 4. The successor has the higher `version_number` and is the latest unfrozen adopted draft, so `final_adopted_snapshot` stops serving the previous FINAL. The year-end PDF and Word follow the successor, and they serve a new snapshot only after that successor is itself finalised.
 5. Copied disclosure answers still require `reviewed_carried_disclosures` before that successor can finalise. The acknowledgement stays an audit row.
 6. No table and no column. Do not add a status value, and do not weaken the FINAL immutability check to make this work. Build this as its own change after the adopted-draft finalise path is live.
+7. The action requires a plain-text reason. The audit row for the supersede itself records who (`user_id`), when (`created_at`), which draft (`entity_id`), which new draft (`new_value.successor_draft_id`), and the reason (`new_value.reason`). Action `final_superseded`. The existing audit log holds this. No schema change.
+8. Allowed only from the latest FINAL draft of the year end, and only when no later version exists. Otherwise 409, "A correction is already open".
+9. `start-next-year` refuses while a successor draft is open, with "Finalise the correction first."
+10. The year-end screen shows "Correction in progress" while the successor is a draft. The drafts list shows "Superseded by version N", worked out when the page loads, not stored. The old FINAL stays downloadable from the drafts list. Word is the per-draft route. There is no per-draft PDF route.
 
 ## Pre-launch checklist
 

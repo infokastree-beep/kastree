@@ -112,6 +112,12 @@ class DraftRejected(Exception):
         super().__init__(detail)
 
 
+CORRECTION_OPEN = "A correction is already open"
+CORRECTION_FROM_FINAL = "A correction starts from a FINAL draft"
+REASON_REQUIRED = "A reason is required."
+REASON_MAX_LENGTH = 2000
+
+
 @dataclass(frozen=True)
 class PostedLine:
     nominal_code: str
@@ -1266,6 +1272,165 @@ async def new_version_from_locked(
                 answer=value,
             )
         )
+    await session.flush()
+    return {
+        "draft_id": str(created.id),
+        "version_number": created.version_number,
+        "row_version": created.row_version,
+        "status": created.status,
+    }
+
+
+def _plain_reason(reason: str) -> str:
+    text = reason.strip()
+    if not text:
+        raise DraftRejected(REASON_REQUIRED, 422)
+    if len(text) > REASON_MAX_LENGTH:
+        raise DraftRejected("The reason is too long.", 422)
+    return text
+
+
+async def correction_is_open(
+    session: AsyncSession,
+    *,
+    org_id: uuid.UUID,
+    year_end_id: uuid.UUID,
+) -> bool:
+    """True when a later non-final draft follows a FINAL on this year end."""
+    await aset_rls_org_id(session, org_id)
+    rows = (
+        await session.scalars(
+            select(DraftVersion)
+            .where(
+                DraftVersion.org_id == org_id,
+                DraftVersion.year_end_id == year_end_id,
+            )
+            .order_by(DraftVersion.version_number.asc())
+        )
+    ).all()
+    if not rows:
+        return False
+    latest = rows[-1]
+    if latest.status == "final":
+        return False
+    return any(row.status == "final" for row in rows)
+
+
+async def supersede_final(
+    session: AsyncSession,
+    *,
+    org_id: uuid.UUID,
+    year_end: YearEnd,
+    draft_id: uuid.UUID,
+    row_version: int,
+    user_id: uuid.UUID | None,
+    reason: str,
+) -> dict[str, object]:
+    """Open a new draft from the latest FINAL. The FINAL row is not written.
+
+    The audit row records who, when, both draft ids, and the reason. When is
+    the audit row's created_at. No column is added to the FINAL draft.
+    """
+    text = _plain_reason(reason)
+    await aset_rls_org_id(session, org_id)
+    await session.scalars(
+        select(YearEnd)
+        .where(YearEnd.id == year_end.id, YearEnd.org_id == org_id)
+        .with_for_update()
+    )
+    draft = await _draft_for_update(
+        session, org_id=org_id, year_end=year_end, draft_id=draft_id
+    )
+    _expect_version(draft, row_version)
+    latest_number = (
+        await session.scalar(
+            select(func.max(DraftVersion.version_number)).where(
+                DraftVersion.year_end_id == year_end.id,
+                DraftVersion.org_id == org_id,
+            )
+        )
+    ) or 0
+    if int(draft.version_number) != int(latest_number):
+        raise DraftRejected(CORRECTION_OPEN, 409)
+    if draft.status != "final":
+        raise DraftRejected(CORRECTION_FROM_FINAL, 409)
+    created = DraftVersion(
+        org_id=draft.org_id,
+        company_id=draft.company_id,
+        year_end_id=draft.year_end_id,
+        version_number=int(latest_number) + 1,
+        pack_id=draft.pack_id,
+        pack_version=draft.pack_version,
+        status="draft",
+        tb_version_id=draft.tb_version_id,
+        row_version=1,
+        note_library=_copied_library(draft.note_library),
+    )
+    session.add(created)
+    await session.flush()
+    journals = (
+        await session.scalars(
+            select(AdjustmentJournal).where(
+                AdjustmentJournal.draft_version_id == draft.id,
+                AdjustmentJournal.org_id == org_id,
+            )
+        )
+    ).all()
+    for journal in journals:
+        copied = AdjustmentJournal(
+            org_id=created.org_id,
+            company_id=created.company_id,
+            draft_version_id=created.id,
+            narration=journal.narration,
+        )
+        session.add(copied)
+        await session.flush()
+        source_lines = (
+            await session.scalars(
+                select(AdjustmentLine)
+                .where(AdjustmentLine.journal_id == journal.id)
+                .order_by(AdjustmentLine.line_no)
+            )
+        ).all()
+        for line in source_lines:
+            session.add(
+                AdjustmentLine(
+                    org_id=created.org_id,
+                    company_id=created.company_id,
+                    journal_id=copied.id,
+                    draft_version_id=created.id,
+                    line_no=line.line_no,
+                    nominal_code=line.nominal_code,
+                    account_name=line.account_name,
+                    canonical_line=line.canonical_line,
+                    debit=line.debit,
+                    credit=line.credit,
+                )
+            )
+    flags = await disclosure_flags(session, org_id=org_id, draft_id=draft.id)
+    for name, value in flags.items():
+        session.add(
+            DisclosureAnswer(
+                org_id=created.org_id,
+                company_id=created.company_id,
+                draft_version_id=created.id,
+                flag_name=name,
+                answer=value,
+            )
+        )
+    await append_audit_log(
+        session,
+        org_id=org_id,
+        user_id=user_id,
+        action="final_superseded",
+        entity_type="draft_version",
+        entity_id=draft.id,
+        new_value={
+            "draft_id": str(draft.id),
+            "successor_draft_id": str(created.id),
+            "reason": text,
+        },
+    )
     await session.flush()
     return {
         "draft_id": str(created.id),
