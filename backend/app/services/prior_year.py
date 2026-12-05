@@ -35,6 +35,7 @@ from app.services.adopted_trial_balance import (
     source_accounts_from_parsed,
 )
 from app.services.audit import append_audit_log
+from app.services.draft_workflow import correction_is_open
 from app.services.reconciliation import ReconciliationRejected
 from app.services.report_setup import default_report_setup
 from findraft.engine.lines import CONSUMED, FIXED_ASSETS
@@ -86,6 +87,7 @@ OTHER_PERIOD = (
 )
 NO_FINAL = "No final snapshot is available for the previous period."
 NO_FINAL_HERE = "This year end has no final draft to roll forward."
+FINALISE_CORRECTION_FIRST = "Finalise the correction first."
 NO_PERIOD_START = "This year end has no period start."
 NEXT_YEAR_EXISTS = (
     "A statutory draft already exists for the period ending {end}. Open that draft."
@@ -1168,6 +1170,10 @@ async def start_next_year(
     )
     if found is None:
         raise PriorYearRejected(NO_FINAL_HERE, 409)
+    if await correction_is_open(
+        session, org_id=org_id, year_end_id=year_end.id
+    ):
+        raise PriorYearRejected(FINALISE_CORRECTION_FIRST, 409)
     source_draft, _totals = found
     next_start = year_end.period_end + timedelta(days=1)
     next_end = _anniversary(year_end.period_end)
