@@ -1812,6 +1812,14 @@ def retained_earnings_rows(
         sofp, "Share premium account", first_financial_period=first_financial_period
     ):
         return ()
+    # A nil reserve has no row (suppressed); a presented reserve must be the
+    # unchanged brought-forward balance for the SOIRE to stand in for a SOCIE.
+    if _face_amount_row(sofp, "Revaluation reserve") is not None and not (
+        _equity_unchanged(
+            sofp, "Revaluation reserve", first_financial_period=first_financial_period
+        )
+    ):
+        return ()
     closing = _face_amount_row(sofp, "Profit and loss account")
     profit_row = _face_amount_row(income, _RETAINED_PROFIT)
     if closing is None or profit_row is None or profit_row.current != profit:
@@ -2331,6 +2339,7 @@ def build_statutory_statements(
         prior_canonical=canonical,
         fa_register=fa_register,
         pack_rules_path=pack_rules_path,
+        first_financial_period=first_financial_period,
     )
     if not _draft_allowed(report):
         return _withheld(report)
