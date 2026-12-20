@@ -27,6 +27,9 @@ PROVISIONS: Final = frozenset({"PROVISIONS"})
 DEFERRED_TAX_LIABILITY: Final = frozenset({"DEFERRED_TAX_LIABILITY"})
 SHARE_CAPITAL: Final = frozenset({"SHARE_CAPITAL"})
 SHARE_PREMIUM: Final = frozenset({"SHARE_PREMIUM"})
+# Static brought-forward balance only (reviewer-to-confirm); reconciliation
+# refuses any in-year movement.
+REVALUATION_RESERVE: Final = frozenset({"REVALUATION_RESERVE"})
 RETAINED_EARNINGS: Final = frozenset({"RETAINED_EARNINGS"})
 
 FIXED_ASSETS: Final = TANGIBLE | INTANGIBLE | FA_INVESTMENTS
@@ -35,7 +38,8 @@ CREDITORS_ALL: Final = CREDITORS_LT1Y | LOANS_GT1Y | LEASE_GT1Y
 BORROWINGS: Final = frozenset({"LOANS_LT1Y", "LOANS_GT1Y"})
 LEASES: Final = frozenset({"ROU_ASSETS", "LEASE_LIABILITY_LT1Y", "LEASE_LIABILITY_GT1Y"})
 BALANCE_SHEET: Final = (FIXED_ASSETS | ROU | STOCKS | DEBTORS | CASH | CREDITORS_ALL | PROVISIONS
-                        | DEFERRED_TAX_LIABILITY | SHARE_CAPITAL | SHARE_PREMIUM | RETAINED_EARNINGS)
+                        | DEFERRED_TAX_LIABILITY | SHARE_CAPITAL | SHARE_PREMIUM
+                        | REVALUATION_RESERVE | RETAINED_EARNINGS)
 
 # --- income statement ---
 EXPENSES: Final = frozenset({"COST_OF_SALES", "DISTRIBUTION_COSTS", "ADMIN_EXPENSES",

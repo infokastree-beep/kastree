@@ -51,6 +51,7 @@ def build_sofp(mapped: dict, prior: dict) -> dict:
         "LOANS_GT1Y": grp(L.LOANS_GT1Y),
         "SHARE_CAPITAL": -grp(L.SHARE_CAPITAL),
         "SHARE_PREMIUM": -grp(L.SHARE_PREMIUM),
+        "REVALUATION_RESERVE": -grp(L.REVALUATION_RESERVE),
         # liabilities below TALCL keep the raw (credit-negative) sign, like LOANS_GT1Y
         "PROVISIONS": grp(L.PROVISIONS),
         "DEFERRED_TAX_LIABILITY": grp(L.DEFERRED_TAX_LIABILITY),
@@ -67,7 +68,8 @@ def build_sofp(mapped: dict, prior: dict) -> dict:
     talcl = money(fixed + nca)
     net_assets = money(talcl + v["LEASE_LIABILITY"] + v["LOANS_GT1Y"]
                        + v["PROVISIONS"] + v["DEFERRED_TAX_LIABILITY"])
-    equity = money(v["SHARE_CAPITAL"] + v["SHARE_PREMIUM"] + v["RETAINED_EARNINGS"])
+    equity = money(v["SHARE_CAPITAL"] + v["SHARE_PREMIUM"]
+                   + v["REVALUATION_RESERVE"] + v["RETAINED_EARNINGS"])
     rows = [
         ("Intangible assets", v["INTANGIBLE_ASSETS"], prior.get("INTANGIBLE_ASSETS")),
         ("Tangible assets", v["TANGIBLE_ASSETS"], prior.get("TANGIBLE_ASSETS")),
@@ -91,6 +93,15 @@ def build_sofp(mapped: dict, prior: dict) -> dict:
         ("Profit and loss account", v["RETAINED_EARNINGS"], prior.get("RETAINED_EARNINGS")),
         ("Total equity", equity, prior.get("EQUITY")),
     ]
+    reval_prior = prior.get("REVALUATION_RESERVE")
+    if v["REVALUATION_RESERVE"] != 0 or (reval_prior is not None and reval_prior != 0):
+        # Pack order: between "Share premium account" and "Profit and loss
+        # account". A nil reserve with no prior comparative is suppressed so a
+        # company without one renders byte-identically to before this line.
+        rows.insert(
+            next(i for i, r in enumerate(rows) if r[0] == "Profit and loss account"),
+            ("Revaluation reserve", v["REVALUATION_RESERVE"], reval_prior),
+        )
     return {"rows": rows, "net_assets": net_assets, "equity": equity,
             "articulates": net_assets == equity,
             "TOTAL_ASSETS": money(fixed + current_assets),
@@ -115,7 +126,8 @@ SOFP_KEYS = {
     "Creditors: amounts falling due after more than one year": "LOANS_GT1Y",
     "Provisions for liabilities": "PROVISIONS", "Deferred tax liability": "DEFERRED_TAX_LIABILITY",
     "Net assets": "NET_ASSETS", "Called up share capital": "SHARE_CAPITAL",
-    "Share premium account": "SHARE_PREMIUM", "Profit and loss account": "RETAINED_EARNINGS",
+    "Share premium account": "SHARE_PREMIUM", "Revaluation reserve": "REVALUATION_RESERVE",
+    "Profit and loss account": "RETAINED_EARNINGS",
     "Total equity": "EQUITY"}
 IS_KEYS = {
     "Turnover": ("REVENUE", 1), "Cost of sales": ("COST_OF_SALES", -1),
