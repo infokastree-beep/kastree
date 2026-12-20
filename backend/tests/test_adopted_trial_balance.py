@@ -108,13 +108,10 @@ def test_golden_chart_translates_once_the_subline_is_confirmed() -> None:
 
 
 def test_coarse_lines_without_one_statutory_home_are_refused() -> None:
-    refused = (
-        ("gross_profit", "Sales revenue"),
-        ("unmapped", "Sundry"),
-    )
-    for product1_line, account_name in refused:
-        with pytest.raises(ReconciliationRejected, match="no single statutory line"):
-            engine_line_for_confirmed_mapping(product1_line, account_name)
+    with pytest.raises(ReconciliationRejected, match="no single statutory line"):
+        engine_line_for_confirmed_mapping("gross_profit", "Sales revenue")
+    with pytest.raises(ReconciliationRejected, match="has not been mapped yet"):
+        engine_line_for_confirmed_mapping("unmapped", "Sundry")
     needs_choice = (
         ("loans", "Bank loan"),
         ("operating_expenses", "Rent"),
@@ -124,6 +121,39 @@ def test_coarse_lines_without_one_statutory_home_are_refused() -> None:
     for product1_line, account_name in needs_choice:
         with pytest.raises(ReconciliationRejected, match="needs a statutory sub-line"):
             engine_line_for_confirmed_mapping(product1_line, account_name)
+
+
+def test_no_translation_lines_refuse_in_plain_english() -> None:
+    """The three no-translation lines each explain what to do instead."""
+    with pytest.raises(ReconciliationRejected) as unmapped:
+        engine_line_for_confirmed_mapping("unmapped", "Sundry")
+    assert "'Sundry' has not been mapped yet" in unmapped.value.detail
+    assert "mark it ignored if it does not belong" in unmapped.value.detail
+
+    with pytest.raises(ReconciliationRejected) as reval:
+        engine_line_for_confirmed_mapping(
+            "revaluation_reserve", "Revaluation Reserve"
+        )
+    assert "cannot place a revaluation reserve" in reval.value.detail
+    assert "If the balance is nil, mark the account ignored" in reval.value.detail
+    assert "Product 1 management accounts" in reval.value.detail
+    assert "do not remap the reserve" in reval.value.detail
+
+    with pytest.raises(ReconciliationRejected) as contribution:
+        engine_line_for_confirmed_mapping(
+            "capital_contribution", "Capital Contribution"
+        )
+    assert (
+        "not yet decided the statutory home for capital contributions"
+        in contribution.value.detail
+    )
+    assert "Product 1 management accounts" in contribution.value.detail
+
+    # Statement totals keep the terse internal refusal: accounts are never
+    # confirmed to them, so no accountant-facing guidance applies.
+    with pytest.raises(ReconciliationRejected) as total:
+        engine_line_for_confirmed_mapping("gross_profit", "Gross profit")
+    assert "no single statutory line" in total.value.detail
 
 
 def test_carry_refuses_an_unconfirmed_account_and_a_duplicate_code() -> None:
