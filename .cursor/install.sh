@@ -5,8 +5,10 @@
 #   - system packages (PostgreSQL + WeasyPrint runtime libs + Python venv/pip)
 #   - a local PostgreSQL cluster with the `findraft` role + `findraft_dev` DB
 #   - the backend Python virtualenv and pinned dependencies
-#   - the Alembic schema (staged so the superuser-only Stripe RLS bootstrap
-#     runs between migration a1b2c3d4e5f6 and head, per docs/runbooks/deployment.md)
+#   - the Alembic schema (staged so the superuser-only steps run via the
+#     postgres superuser: the Stripe RLS bootstrap between a1b2c3d4e5f6 and
+#     head per docs/runbooks/deployment.md, and revision k7l8m9n0o1, whose
+#     backfill guard requires a superuser/BYPASSRLS role)
 #   - the frontend node_modules
 #   - local-only .env files (gitignored) if they do not already exist
 #
@@ -81,7 +83,20 @@ export PGOPTIONS="-c app.current_org_id=00000000-0000-0000-0000-000000000000"
 # 2) Superuser-only Stripe webhook RLS lookup role + SECURITY DEFINER functions.
 sudo -u postgres psql -v ON_ERROR_STOP=1 -d findraft_dev \
   -f "$REPO_ROOT/backend/scripts/bootstrap_stripe_rls_lookup.sql"
-# 3) Apply the remaining migrations.
+# 3) Apply the migrations up to j6k7l8m9n0, the last revision before the
+#    Product 2 acknowledgement backfill.
+.venv/bin/alembic upgrade j6k7l8m9n0
+# 4) k7l8m9n0o1 refuses to run unless current_user is a superuser or
+#    BYPASSRLS role (its backfill must see every practice, and RLS would
+#    hide them from findraft). Run exactly that one revision through the
+#    same superuser path as the Stripe bootstrap: peer auth as the postgres
+#    OS user over the unix socket. The guard is correct for production, so
+#    it is staged here rather than weakened.
+sudo -u postgres env \
+  DATABASE_URL_SYNC="postgresql://postgres@/findraft_dev?host=/var/run/postgresql" \
+  PYTHONDONTWRITEBYTECODE=1 \
+  .venv/bin/alembic upgrade k7l8m9n0o1
+# 5) Apply the remaining migrations as findraft.
 .venv/bin/alembic upgrade head
 
 # 4) Verify RLS is actually enforced for the findraft app role. With a fake org
