@@ -1,6 +1,6 @@
 # Larger frameworks, prepared for audit, and a later ESG pack
 
-Status: approved, with the amendments in this note. Nothing in this note is built. No larger-framework block is started from this record.
+Status: Design recorded, approved as a design. Not scheduled. Build only on demand.
 
 Wording drawn from a public source stays "researched (public source)" and names the provision. Figures and product sentences that a reviewer still has to accept stay "reviewer-to-confirm". Neither status is a reviewer sign-off. The workspace label stays "source not confirmed". The banner stays "Statutory wording not yet reviewed by a qualified reviewer".
 
