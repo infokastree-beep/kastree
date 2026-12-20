@@ -190,8 +190,9 @@ with a refusal when two headings claim the same column.
 **Status:** accepted 2 October 2026 as the definitive scope for the next
 dedicated Product 2 session, and the single highest-priority item for that
 session. The work is real accounting judgment: decide, deliberately, the
-statutory home for each of the seven name-gated lines and the three
-untranslated mapping lines below. It is not a code change that forces a
+statutory home for each of the seven name-gated lines and the untranslated
+mapping lines below (three when accepted; `revaluation_reserve` was decided
+in December 2026). It is not a code change that forces a
 translation so testing can continue. Confirmed on a live continuation for both
 `property_plant_equipment` ("Fixed Assets - Office Equipment") and
 `operating_expenses` (ordinary names such as rent). Those are two of the
@@ -231,6 +232,10 @@ name:
 - `social_security_payable` → `PAYE_PRSI`
 - `share_capital` → `SHARE_CAPITAL`
 - `share_premium` → `SHARE_PREMIUM`
+- `revaluation_reserve` → `REVALUATION_RESERVE` (added December 2026; static
+  brought-forward balance only, reviewer-to-confirm — see
+  [Revaluation reserve — static balance only](#revaluation-reserve--static-balance-only--reviewer-sign-off);
+  reconciliation refuses any in-year movement)
 - `retained_earnings` → `RETAINED_EARNINGS`
 - `dividends` → `DIVIDENDS`
 - `investments` → `FA_INVESTMENTS`
@@ -267,13 +272,16 @@ A generic or ordinary name on any of these stops continuation:
   "cost" → `FA_INTANGIBLE_COST`. "accumulat", amortisation, or amortization
   → `FA_INTANGIBLE_AMORT`. "Website" and "Brand" refuse.
 
-**No translation path at all (3 account-mapping lines).** These are in the
+**No translation path at all (2 account-mapping lines).** These are in the
 mapping allow-list and are not in `_DIRECT` or the name-token branches.
-Every account name refuses:
+Every account name refuses (in plain English, saying what to do instead):
 
 - `capital_contribution`
-- `revaluation_reserve`
 - `unmapped`
+
+(`revaluation_reserve` was in this list until December 2026; it moved to the
+single-translation list above as a static brought-forward balance only,
+reviewer-to-confirm.)
 
 **Statement totals on the canonical chart, not account-mapping lines (7).**
 Accounts are not confirmed to these. If one were passed to the translator
@@ -284,9 +292,9 @@ it would also refuse: `gross_profit`, `operating_profit`,
 The refusal is still the honest behaviour. The translator must not invent a
 statutory sub-line. This audit is the scope document for that session.
 Decide the statutory home for each of the seven name-gated lines and the
-three untranslated mapping lines — a defined detector, an explicit default,
-or a case that stays manual. Do not force a line just so continuation
-succeeds.
+two remaining untranslated mapping lines — a defined detector, an explicit
+default, or a case that stays manual. Do not force a line just so
+continuation succeeds.
 
 ### Standard TB headers `Code` and `Account` are rejected as a pair
 
@@ -1668,6 +1676,29 @@ Creditor lines in the notes are positive amounts. Brackets are printed on
 the face of the statement of financial position. Each note total equals the
 corresponding face line in absolute value. The engine stores those balances
 credit-negative. Pending reviewer sign-off.
+
+### Revaluation reserve — static balance only — reviewer sign-off
+
+Added December 2026. The Product 1 line `revaluation_reserve` translates to
+the statutory `REVALUATION_RESERVE` line as a static brought-forward balance
+only. Reconciliation refuses, in plain English, any in-year movement: an
+in-year revaluation, a depreciation transfer to retained earnings, and
+deferred tax on revaluation are not supported yet. A first financial period
+refuses a non-zero reserve. A `REVAL_TRANSFER` answer of yes with a static
+reserve is refused with a plain sentence. A nil reserve row is suppressed so
+a company without a reserve renders byte-identically. The banner
+"Statutory wording not yet reviewed by a qualified reviewer" stays as it is.
+Pending reviewer sign-off.
+
+**Question for the reviewer**: For a small company under FRS 102 Section 1A
+with an unchanged brought-forward revaluation reserve, is it acceptable to
+present the reserve on the balance sheet with notes 1AD.15 (items and basis
+of valuation), 1AD.16 (historical-cost equivalents) and 1AD.18 (tax treatment
+of reserve movements), while keeping the Statement of income and retained
+earnings rather than a statement of changes in equity — and is refusing any
+in-year movement (including transfers to retained earnings on depreciation or
+disposal, which Sch 3A para 36 contemplates) the right product boundary, or
+must the depreciation-transfer case be in the first cut?
 
 ### Share capital particulars — design only
 

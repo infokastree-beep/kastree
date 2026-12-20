@@ -78,6 +78,9 @@ _DIRECT: dict[str, str] = {
     "social_security_payable": "PAYE_PRSI",
     "share_capital": "SHARE_CAPITAL",
     "share_premium": "SHARE_PREMIUM",
+    # Static brought-forward balance only (reviewer-to-confirm, see
+    # docs/tracked-gaps.md); reconciliation refuses any in-year movement.
+    "revaluation_reserve": "REVALUATION_RESERVE",
     "retained_earnings": "RETAINED_EARNINGS",
     "dividends": "DIVIDENDS",
     "investments": "FA_INVESTMENTS",
@@ -141,15 +144,6 @@ def _no_statutory_home(line: str, name: str) -> str:
             "confirmed mappings. Finish mapping this account in the trial "
             "balance review, or mark it ignored if it does not belong in "
             "the accounts."
-        )
-    if line == "revaluation_reserve":
-        return (
-            f"'{name}' is a revaluation reserve. Kastree cannot place a "
-            "revaluation reserve in statutory accounts yet. If the balance "
-            "is nil, mark the account ignored and continue. If it has a "
-            "balance, use the Product 1 management accounts for this "
-            "company for now — do not remap the reserve to another line "
-            "just to continue."
         )
     if line == "capital_contribution":
         return (

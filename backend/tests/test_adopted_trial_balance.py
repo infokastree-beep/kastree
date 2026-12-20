@@ -124,20 +124,11 @@ def test_coarse_lines_without_one_statutory_home_are_refused() -> None:
 
 
 def test_no_translation_lines_refuse_in_plain_english() -> None:
-    """The three no-translation lines each explain what to do instead."""
+    """The remaining no-translation lines each explain what to do instead."""
     with pytest.raises(ReconciliationRejected) as unmapped:
         engine_line_for_confirmed_mapping("unmapped", "Sundry")
     assert "'Sundry' has not been mapped yet" in unmapped.value.detail
     assert "mark it ignored if it does not belong" in unmapped.value.detail
-
-    with pytest.raises(ReconciliationRejected) as reval:
-        engine_line_for_confirmed_mapping(
-            "revaluation_reserve", "Revaluation Reserve"
-        )
-    assert "cannot place a revaluation reserve" in reval.value.detail
-    assert "If the balance is nil, mark the account ignored" in reval.value.detail
-    assert "Product 1 management accounts" in reval.value.detail
-    assert "do not remap the reserve" in reval.value.detail
 
     with pytest.raises(ReconciliationRejected) as contribution:
         engine_line_for_confirmed_mapping(
@@ -154,6 +145,23 @@ def test_no_translation_lines_refuse_in_plain_english() -> None:
     with pytest.raises(ReconciliationRejected) as total:
         engine_line_for_confirmed_mapping("gross_profit", "Gross profit")
     assert "no single statutory line" in total.value.detail
+
+
+def test_revaluation_reserve_translates_to_the_statutory_reserve_line() -> None:
+    """Static brought-forward reserve: a single confirmed translation,
+    whatever the account name (reviewer-to-confirm, docs/tracked-gaps.md)."""
+    assert (
+        engine_line_for_confirmed_mapping(
+            "revaluation_reserve", "Revaluation Reserve"
+        )
+        == "REVALUATION_RESERVE"
+    )
+    assert (
+        engine_line_for_confirmed_mapping(
+            "revaluation_reserve", "Reval reserve - freehold property"
+        )
+        == "REVALUATION_RESERVE"
+    )
 
 
 def test_carry_refuses_an_unconfirmed_account_and_a_duplicate_code() -> None:
