@@ -165,6 +165,17 @@ def test_manual_checks_refuse_an_unbalanced_column_and_keep_a_balanced_one() -> 
     assert manual_column_message(balanced) is None
 
 
+def test_manual_column_accepts_a_static_revaluation_reserve() -> None:
+    """A prior-year column may carry the brought-forward revaluation reserve."""
+    _print_role()
+    column = {
+        "CASH": Decimal("10100.00"),
+        "SHARE_CAPITAL": Decimal("-100.00"),
+        "REVALUATION_RESERVE": Decimal("-10000.00"),
+    }
+    assert manual_column_message(column) is None
+
+
 def test_a_confirmed_column_keeps_the_golden_current_figures(tmp_path: Path) -> None:
     current = _golden()
     assert current.net_assets == Decimal("455812.00")
