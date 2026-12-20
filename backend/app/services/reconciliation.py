@@ -36,6 +36,7 @@ from findraft.engine.reconciliation import (
     check_fa_rollforward,
     check_prior_year_gate,
     check_re_rollforward,
+    check_revaluation_reserve_static,
     check_tb_integrity,
     check_unmapped,
     review_rules,
@@ -192,6 +193,7 @@ def build_reconciliation(
     prior_canonical: dict[str, Decimal] | None = None,
     fa_register: dict[str, dict[str, Decimal]] | None = None,
     pack_rules_path: Path | None = None,
+    first_financial_period: bool = False,
 ) -> ReconciliationReport:
     """Run the engine checks. The gate stops the rest.
 
@@ -247,6 +249,13 @@ def build_reconciliation(
     checks.append(
         _recorded(check_re_rollforward(opening, sofp["profit"], dividends, closing))
     )
+    reval = check_revaluation_reserve_static(
+        money(-aggregated.get("REVALUATION_RESERVE", Decimal("0"))),
+        money(-canonical.get("REVALUATION_RESERVE", Decimal("0"))),
+        first_financial_period=first_financial_period,
+    )
+    if reval is not None:
+        checks.append(_recorded(reval))
     for result in check_comparatives(
         _presented_comparatives(sofp, income, validated), validated
     ):
@@ -491,4 +500,5 @@ async def reconcile_version(
         prior_canonical=loaded.prior_canonical,
         fa_register=loaded.fa_register,
         pack_rules_path=loaded.pack_rules_path,
+        first_financial_period=year_end.first_financial_period,
     )

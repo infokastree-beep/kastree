@@ -56,16 +56,19 @@ def build_fa_grid(fa_register: dict) -> dict:
 import re as _re
 
 # Facts the engine DERIVES from the trial balance. Never user-overridable.
+# REVALUATION_RESERVE moved here from ANSWER_FLAGS when the line became
+# consumed: the checklist rows keyed on it (1AD.15/16/18) follow the
+# trial-balance figure, not a preparer answer. REVAL_TRANSFER stays a question.
 DERIVED = frozenset({"FIXED_ASSETS_NBV", "DEBTORS", "CREDITORS", "LOANS", "STOCKS",
                      "INTANGIBLE_ASSETS", "HAS_BORROWINGS", "HAS_LEASES", "REVENUE",
-                     "DIRECTOR_LOANS", "DIVIDENDS_PAID"})
+                     "DIRECTOR_LOANS", "DIVIDENDS_PAID", "REVALUATION_RESERVE"})
 
 # Facts only the preparer can supply (the disclosure questionnaire). Tri-state:
 # True/False/amount when answered, None when not yet answered. An unanswered
 # fact is NEVER treated as "no": a note that needs it is included as pending,
 # and check_disclosure_answers() blocks FINAL until it is answered.
 ANSWER_FLAGS = frozenset({
-    "GOODWILL", "DEV_COSTS", "DEV_COSTS_UNREALISED", "REVALUATION_RESERVE", "REVAL_TRANSFER",
+    "GOODWILL", "DEV_COSTS", "DEV_COSTS_UNREALISED", "REVAL_TRANSFER",
     "CAPITALISED_BORROWING", "IMPAIRMENT", "IMPAIRMENT_REVERSAL", "FI_FVPL", "NONFI_FV",
     "FV_VS_HC_DIFFERS", "FV_DESIGNATION", "SECURED_CREDITORS", "GUARANTEES_EXIST",
     "UNCOMMITTED", "PENSION_COMMITMENT", "PAST_DIRECTOR_PENSION_COMMITMENTS",
@@ -115,6 +118,7 @@ def build_note_context(mapped: dict, templates: dict, flags: dict | None = None)
         "HAS_LEASES": any(g(k) != 0 for k in sorted(L.LEASES)),
         "REVENUE": -g("REVENUE"), "DIRECTOR_LOANS": director_loans,
         "DIVIDENDS_PAID": g("DIVIDENDS"),
+        "REVALUATION_RESERVE": -g("REVALUATION_RESERVE"),
     }
     computed.update({name: None for name in ANSWER_FLAGS})
     if flags:

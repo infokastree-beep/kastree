@@ -484,6 +484,34 @@ def _fair_value_checks(
     return (check,)
 
 
+def _revaluation_transfer_checks(
+    flags: Mapping[str, bool],
+) -> tuple[ReconciliationCheck, ...]:
+    """V-REVAL-002: a yes transfer answer contradicts a static reserve.
+
+    Kastree supports only an unchanged brought-forward revaluation reserve,
+    so any transfer to or from it is a movement the product refuses.
+    """
+    if flags.get("REVAL_TRANSFER") is not True:
+        return ()
+    return (
+        ReconciliationCheck(
+            code="V-REVAL-002",
+            severity="CRITICAL",
+            passed=False,
+            message=(
+                "The disclosure answers say an amount was transferred to or "
+                "from the revaluation reserve during this period. Kastree "
+                "supports only an unchanged brought-forward revaluation "
+                "reserve: an in-year revaluation, a depreciation transfer to "
+                "retained earnings, and deferred tax on revaluation are not "
+                "supported yet. Change the answer to no if nothing moved, or "
+                "use the Product 1 management accounts for this company."
+            ),
+        ),
+    )
+
+
 def _combined_format_checks(
     draft: DraftVersion,
     flags: Mapping[str, bool],
@@ -655,6 +683,7 @@ async def dashboard_for_draft(
         checks.extend(_statement_line_checks(draft, flags, document.sofp))
         checks.extend(_combined_format_checks(draft, flags))
         checks.extend(_set_off_checks(draft, flags))
+        checks.extend(_revaluation_transfer_checks(flags))
         currency = company.functional_currency or "GBP"
     checks.extend(unbuilt_section_notices(year_end))
     checks.extend(pack_display_notices(year_end, currency))
@@ -1782,6 +1811,7 @@ async def finalise_draft(
         checks.extend(_statement_line_checks(draft, flags, document.sofp))
         checks.extend(_combined_format_checks(draft, flags))
         checks.extend(_set_off_checks(draft, flags))
+        checks.extend(_revaluation_transfer_checks(flags))
     light = _traffic(
         tuple(checks), blocked=document.blocked, renderable=document.renderable
     )

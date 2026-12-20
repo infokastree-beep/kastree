@@ -64,6 +64,37 @@ def check_re_rollforward(opening_re, profit, dividends, closing_re,
                        f"RE: {opening_re:,.0f} + {profit:,.0f} - {dividends:,.0f} "
                        f"= {expected:,.0f} vs closing {closing_re:,.0f}")
 
+def check_revaluation_reserve_static(closing, prior,
+                                     first_financial_period=False) -> CheckResult | None:
+    """V-REVAL-001: the revaluation reserve is a static brought-forward balance
+    only (reviewer-to-confirm, docs/tracked-gaps.md). ``closing`` and ``prior``
+    are the presented credit-positive figures. None when no reserve exists in
+    either year: the check only appears for a company that has one."""
+    if first_financial_period:
+        if closing == 0 and prior == 0:
+            return None
+        return CheckResult(
+            "V-REVAL-001", "CRITICAL", False,
+            f"A first financial period cannot carry a brought-forward "
+            f"revaluation reserve (closing {closing:,.2f}). Kastree does not "
+            f"support an in-year revaluation, a depreciation transfer to "
+            f"retained earnings, or deferred tax on revaluation yet.")
+    if closing == 0 and prior == 0:
+        return None
+    ok = closing == prior  # exact: the reserve may not move at all
+    if ok:
+        return CheckResult(
+            "V-REVAL-001", "PASS", True,
+            f"Revaluation reserve unchanged at {closing:,.2f}")
+    return CheckResult(
+        "V-REVAL-001", "CRITICAL", False,
+        f"The revaluation reserve moved during this period (opening "
+        f"{prior:,.2f} — closing {closing:,.2f}). Kastree supports only an "
+        f"unchanged brought-forward revaluation reserve: an in-year "
+        f"revaluation, a depreciation transfer to retained earnings, and "
+        f"deferred tax on revaluation are not supported yet. This draft is "
+        f"refused.")
+
 def check_bank_reconciliation(statement_balance, tb_bank) -> CheckResult:
     ok = close(statement_balance, tb_bank)
     return CheckResult("V-BANK-001", "PASS" if ok else "WARNING", ok,

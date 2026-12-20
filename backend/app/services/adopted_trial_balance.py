@@ -978,6 +978,7 @@ async def reconcile_adopted(
         prior_canonical=loaded.prior_canonical,
         fa_register=loaded.fa_register,
         pack_rules_path=loaded.pack_rules_path,
+        first_financial_period=year_end.first_financial_period,
     )
 
 

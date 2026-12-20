@@ -26,7 +26,8 @@ _CATALOGUE: tuple[tuple[str, str, str | None], ...] = (
     ("GOODWILL", "Fixed assets", "N2_FA"),
     ("DEV_COSTS", "Fixed assets", "N2_FA"),
     ("DEV_COSTS_UNREALISED", "Fixed assets", "N2_FA"),
-    ("REVALUATION_RESERVE", "Fixed assets", "N2_FA"),
+    # REVALUATION_RESERVE is no longer asked: the fact is derived from the
+    # trial-balance REVALUATION_RESERVE line (engine DERIVED).
     ("REVAL_TRANSFER", "Fixed assets", "N6_CAPITAL"),
     ("CAPITALISED_BORROWING", "Fixed assets", "N2_FA"),
     ("IMPAIRMENT", "Fixed assets", "N2_FA"),

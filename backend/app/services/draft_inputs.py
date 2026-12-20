@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import aset_rls_org_id
 from app.services.reconciliation import statutory_lines
 from findraft.engine.money import money
+from findraft.engine.notes import ANSWER_FLAGS
 from findraft.engine.schemas import TBLine
 from findraft.models.adjustments import (
     AdjustmentJournal,
@@ -166,9 +167,13 @@ async def adjusted_for_draft(
     lines = await _lines_for_draft(session, org_id=org_id, draft_id=draft.id)
     flags = await disclosure_flags(session, org_id=org_id, draft_id=draft.id)
     adjusted = apply_adjustment_lines(tb_lines, mappings, lines)
+    # These flags reach build_note_context, which refuses any name that
+    # overrides a derived fact. A stored answer whose name is no longer a
+    # question (e.g. REVALUATION_RESERVE, now derived from the trial balance)
+    # is dropped here; disclosure_flags itself stays verbatim for copies.
     return AdjustedInputs(
         tb_lines=adjusted.tb_lines,
         mappings=adjusted.mappings,
-        flags=flags,
+        flags={name: value for name, value in flags.items() if name in ANSWER_FLAGS},
         adjustment_keys=adjusted.adjustment_keys,
     )
