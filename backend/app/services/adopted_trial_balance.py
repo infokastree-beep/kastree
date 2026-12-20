@@ -127,6 +127,41 @@ def _subline_gap(product1_line: str, account_name: str) -> str:
     )
 
 
+def _no_statutory_home(line: str, name: str) -> str:
+    """Plain-English refusal for a confirmed line with no statutory home.
+
+    Ignoring an account only works when its balance is nil: adoption carries
+    every confirmed, non-ignored account and reconciliation requires exact
+    debit/credit equality, so ignoring a funded account just moves the
+    refusal to the TB integrity check.
+    """
+    if line == "unmapped":
+        return (
+            f"'{name}' has not been mapped yet. Statutory accounts only use "
+            "confirmed mappings. Finish mapping this account in the trial "
+            "balance review, or mark it ignored if it does not belong in "
+            "the accounts."
+        )
+    if line == "revaluation_reserve":
+        return (
+            f"'{name}' is a revaluation reserve. Kastree cannot place a "
+            "revaluation reserve in statutory accounts yet. If the balance "
+            "is nil, mark the account ignored and continue. If it has a "
+            "balance, use the Product 1 management accounts for this "
+            "company for now — do not remap the reserve to another line "
+            "just to continue."
+        )
+    if line == "capital_contribution":
+        return (
+            f"'{name}' is a capital contribution. Kastree has not yet "
+            "decided the statutory home for capital contributions. If the "
+            "balance is nil, mark the account ignored and continue. If it "
+            "has a balance, use the Product 1 management accounts for this "
+            "company for now — do not remap it just to continue."
+        )
+    return f"Product 1 line '{line}' on '{name}' has no single statutory line"
+
+
 def resolve_engine_line(
     product1_line: str,
     account_name: str,
@@ -160,9 +195,7 @@ def resolve_engine_line(
                 f"Statutory sub-line '{chosen}' is not a home for '{line}'"
             )
         return chosen
-    raise ReconciliationRejected(
-        f"Product 1 line '{line}' on '{name}' has no single statutory line"
-    )
+    raise ReconciliationRejected(_no_statutory_home(line, name))
 
 
 def engine_line_for_confirmed_mapping(
