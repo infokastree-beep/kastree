@@ -484,32 +484,71 @@ def _fair_value_checks(
     return (check,)
 
 
-def _revaluation_transfer_checks(
+def _revaluation_answer_checks(
     flags: Mapping[str, bool],
+    sofp: tuple[StatementRow, ...],
 ) -> tuple[ReconciliationCheck, ...]:
-    """V-REVAL-002: a yes transfer answer contradicts a static reserve.
+    """V-REVAL-002/003: the reserve answers must fit a static reserve.
 
     Kastree supports only an unchanged brought-forward revaluation reserve,
-    so any transfer to or from it is a movement the product refuses.
+    so a yes transfer answer is a movement the product refuses, and the
+    yes/no reserve answer (which keys notes 1AD.15, 1AD.16 and 1AD.18) must
+    agree with the trial balance. A nil reserve has no face row (suppressed).
+    An unanswered question stays with V-DISC-001.
     """
-    if flags.get("REVAL_TRANSFER") is not True:
-        return ()
-    return (
-        ReconciliationCheck(
-            code="V-REVAL-002",
-            severity="CRITICAL",
-            passed=False,
-            message=(
-                "The disclosure answers say an amount was transferred to or "
-                "from the revaluation reserve during this period. Kastree "
-                "supports only an unchanged brought-forward revaluation "
-                "reserve: an in-year revaluation, a depreciation transfer to "
-                "retained earnings, and deferred tax on revaluation are not "
-                "supported yet. Change the answer to no if nothing moved, or "
-                "use the Product 1 management accounts for this company."
-            ),
-        ),
-    )
+    checks: list[ReconciliationCheck] = []
+    if flags.get("REVAL_TRANSFER") is True:
+        checks.append(
+            ReconciliationCheck(
+                code="V-REVAL-002",
+                severity="CRITICAL",
+                passed=False,
+                message=(
+                    "The disclosure answers say an amount was transferred to "
+                    "or from the revaluation reserve during this period. "
+                    "Kastree supports only an unchanged brought-forward "
+                    "revaluation reserve: an in-year revaluation, a "
+                    "depreciation transfer to retained earnings, and deferred "
+                    "tax on revaluation are not supported yet. Change the "
+                    "answer to no if nothing moved, or use the Product 1 "
+                    "management accounts for this company."
+                ),
+            )
+        )
+    answer = flags.get("REVALUATION_RESERVE")
+    if answer is not None:
+        row = next(
+            (item for item in sofp if item.label == "Revaluation reserve"), None
+        )
+        on_face = row is not None and row.current != 0
+        if answer is True and not on_face:
+            checks.append(
+                ReconciliationCheck(
+                    code="V-REVAL-003",
+                    severity="CRITICAL",
+                    passed=False,
+                    message=(
+                        "The disclosure answers say there is a revaluation "
+                        "reserve, but the trial balance carries none. Answer "
+                        "no, or map the reserve account to the revaluation "
+                        "reserve line."
+                    ),
+                )
+            )
+        if answer is False and on_face:
+            checks.append(
+                ReconciliationCheck(
+                    code="V-REVAL-003",
+                    severity="CRITICAL",
+                    passed=False,
+                    message=(
+                        "The trial balance carries a revaluation reserve, but "
+                        "the disclosure answers say there is none. Answer yes "
+                        "so notes 1AD.15, 1AD.16 and 1AD.18 are included."
+                    ),
+                )
+            )
+    return tuple(checks)
 
 
 def _combined_format_checks(
@@ -683,7 +722,7 @@ async def dashboard_for_draft(
         checks.extend(_statement_line_checks(draft, flags, document.sofp))
         checks.extend(_combined_format_checks(draft, flags))
         checks.extend(_set_off_checks(draft, flags))
-        checks.extend(_revaluation_transfer_checks(flags))
+        checks.extend(_revaluation_answer_checks(flags, document.sofp))
         currency = company.functional_currency or "GBP"
     checks.extend(unbuilt_section_notices(year_end))
     checks.extend(pack_display_notices(year_end, currency))
@@ -1811,7 +1850,7 @@ async def finalise_draft(
         checks.extend(_statement_line_checks(draft, flags, document.sofp))
         checks.extend(_combined_format_checks(draft, flags))
         checks.extend(_set_off_checks(draft, flags))
-        checks.extend(_revaluation_transfer_checks(flags))
+        checks.extend(_revaluation_answer_checks(flags, document.sofp))
     light = _traffic(
         tuple(checks), blocked=document.blocked, renderable=document.renderable
     )

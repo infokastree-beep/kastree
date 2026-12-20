@@ -53,9 +53,7 @@ def test_questions_use_the_pack_sentence_and_leave_missing_unanswered() -> None:
     assert by_flag["HAS_FOREIGN"].group == "Other"
     assert by_flag["HAS_FOREIGN"].question == "Did the company have foreign-currency items?"
     assert by_flag["COMMITMENTS_EXIST"].group == "Commitments"
-    # REVALUATION_RESERVE is derived from the trial balance, not asked.
-    assert "REVALUATION_RESERVE" not in by_flag
-    assert by_flag["REVAL_TRANSFER"].group == "Fixed assets"
+    assert by_flag["REVALUATION_RESERVE"].question == "Is there a revaluation reserve?"
     assert (
         by_flag["GUARANTEES_EXIST"].question
         == "Has the company given guarantees or security?"
