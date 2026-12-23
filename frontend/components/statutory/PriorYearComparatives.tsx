@@ -35,6 +35,19 @@ type PriorYearPage = {
   sources: Source[];
 };
 
+type Proposal = {
+  canonical_line: string;
+  amount: string;
+  excerpt: string;
+  page: number;
+  confirmed: boolean;
+};
+
+type FiledAccountsPreview = {
+  source_document_id: string;
+  proposals: Omit<Proposal, "confirmed">[];
+};
+
 const FIELD =
   "rounded-md border border-line bg-surface-elevated px-3 py-2 text-sm text-ink disabled:opacity-50";
 
@@ -66,10 +79,62 @@ export function PriorYearComparatives({
   const [mappingConfirmed, setMappingConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [accountsFile, setAccountsFile] = useState<File | null>(null);
+  const [sourceDocumentId, setSourceDocumentId] = useState<string | null>(null);
+  const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [importMatchesFiled, setImportMatchesFiled] = useState(false);
 
   async function refresh(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: ["prior-year", yearEndId] });
     await queryClient.invalidateQueries({ queryKey: ["year-end", yearEndId] });
+  }
+
+  async function uploadFiledAccounts(): Promise<void> {
+    if (!accountsFile) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const body = new FormData();
+      body.set("file", accountsFile);
+      const preview = await apiFetch<FiledAccountsPreview>(
+        `/year-ends/${yearEndId}/prior-year/from-filed-accounts`,
+        {
+          method: "POST",
+          getToken,
+          headers: { "Idempotency-Key": crypto.randomUUID() },
+          body,
+        },
+      );
+      setSourceDocumentId(preview.source_document_id);
+      setProposals(
+        preview.proposals.map((row) => ({
+          ...row,
+          confirmed: false,
+        })),
+      );
+      setImportMatchesFiled(false);
+    } catch (caught) {
+      setError(messageFrom(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmFiledAccounts(): Promise<void> {
+    if (!sourceDocumentId) {
+      return;
+    }
+    await post("/prior-year/from-filed-accounts/confirm", {
+      source_document_id: sourceDocumentId,
+      matches_filed_accounts: importMatchesFiled,
+      lines: proposals.map((row) => ({
+        canonical_line: row.canonical_line,
+        amount: row.amount,
+        confirmed: row.confirmed,
+      })),
+    });
   }
 
   async function post(path: string, body: unknown): Promise<void> {
@@ -304,6 +369,125 @@ export function PriorYearComparatives({
             >
               Confirm manual comparatives
             </button>
+          </>
+        ) : null}
+      </article>
+
+      <article className="space-y-3" data-testid="prior-year-source-filed-accounts">
+        <h3 className="font-medium text-ink">Import last year&apos;s accounts</h3>
+        <p className="text-sm text-ink-secondary">
+          Upload last year&apos;s filed accounts as a PDF. The file is read here.
+          Nothing is saved until you confirm each value.
+        </p>
+        {data.prior_year_validated ? (
+          <p className="text-sm text-ink">
+            Comparatives are already saved. They cannot be overwritten.
+          </p>
+        ) : null}
+        {canPrepare && !data.prior_year_validated && !data.first_financial_period ? (
+          <>
+            <input
+              type="file"
+              accept="application/pdf"
+              aria-label="Last year's filed accounts"
+              disabled={busy}
+              onChange={(event) =>
+                setAccountsFile(event.target.files?.[0] ?? null)
+              }
+            />
+            <button
+              type="button"
+              className="rounded-md bg-ink px-3 py-2 text-sm text-surface disabled:opacity-50"
+              disabled={busy || accountsFile === null}
+              onClick={() => void uploadFiledAccounts()}
+            >
+              Read last year&apos;s accounts
+            </button>
+            {proposals.map((row, index) => (
+              <div
+                key={`${row.canonical_line}-${row.page}`}
+                className="space-y-1 border-t border-line pt-2"
+                data-testid="prior-year-filed-proposal"
+              >
+                <p className="text-sm text-ink">
+                  Page {row.page}: {row.excerpt}
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    className={FIELD}
+                    aria-label="Proposed canonical line"
+                    value={row.canonical_line}
+                    onChange={(event) =>
+                      setProposals((current) =>
+                        current.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, canonical_line: event.target.value }
+                            : item,
+                        ),
+                      )
+                    }
+                  />
+                  <input
+                    className={FIELD}
+                    aria-label="Proposed amount"
+                    value={row.amount}
+                    onChange={(event) =>
+                      setProposals((current) =>
+                        current.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, amount: event.target.value }
+                            : item,
+                        ),
+                      )
+                    }
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={row.confirmed}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setProposals((current) =>
+                        current.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, confirmed: event.target.checked }
+                            : item,
+                        ),
+                      )
+                    }
+                  />
+                  Confirm this value
+                </label>
+              </div>
+            ))}
+            {proposals.length > 0 ? (
+              <>
+                <label className="flex items-center gap-2 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={importMatchesFiled}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setImportMatchesFiled(event.target.checked)
+                    }
+                  />
+                  matches last year&apos;s filed accounts
+                </label>
+                <button
+                  type="button"
+                  className="rounded-md bg-ink px-3 py-2 text-sm text-surface disabled:opacity-50"
+                  disabled={
+                    busy ||
+                    !importMatchesFiled ||
+                    proposals.some((row) => !row.confirmed)
+                  }
+                  onClick={() => void confirmFiledAccounts()}
+                >
+                  Confirm imported comparatives
+                </button>
+              </>
+            ) : null}
           </>
         ) : null}
       </article>

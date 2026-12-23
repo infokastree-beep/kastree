@@ -210,6 +210,7 @@ class YearEnd(Base):
         DateTime(timezone=True), nullable=True
     )
     # Comparative source. NULL until a member confirms one. Revision y1z2a3b4c5.
+    # filed_accounts is allowed by revision p1q2r3s4t5.
     comparative_source: Mapped[str | None] = mapped_column(
         String(32), nullable=True, default=None
     )

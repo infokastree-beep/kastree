@@ -106,7 +106,15 @@ PREPARER_MUST: tuple[str, ...] = (
     "Review the comparative column on Prior-year comparatives before the new draft is final.",
 )
 
-_SOURCES = ("product1_tb", "first_period", "manual", "final_snapshot")
+_SOURCES = (
+    "product1_tb",
+    "first_period",
+    "manual",
+    "final_snapshot",
+    "filed_accounts",
+)
+ALREADY_SAVED = "Comparatives are already saved. They cannot be overwritten."
+CONFIRM_EACH = "Confirm each comparative value before saving."
 
 
 class PriorYearRejected(Exception):
@@ -1037,6 +1045,48 @@ async def confirm_from_final(
     )
     await session.flush()
     return await read_prior_year(session, org_id=org_id, year_end=year_end)
+
+
+async def confirm_from_filed_accounts(
+    session: AsyncSession,
+    *,
+    org_id: uuid.UUID,
+    user_id: uuid.UUID | None,
+    year_end: YearEnd,
+    lines: list[tuple[str, str, bool]],
+    matches_filed_accounts: bool | None,
+    source_sha256: str,
+) -> list[PriorYearLine]:
+    """Store confirmed filed-accounts lines. Does not replace a saved column."""
+    _refuse_first_period(year_end)
+    if year_end.prior_year_validated or await _stored_lines(session, year_end.id):
+        raise PriorYearRejected(ALREADY_SAVED, 409)
+    if not lines or any(confirmed is not True for _name, _amount, confirmed in lines):
+        raise PriorYearRejected(CONFIRM_EACH, 422)
+    if matches_filed_accounts is not True:
+        raise PriorYearRejected(FILED_ACCOUNTS, 422)
+    prepared = _prepare_lines([(name, amount) for name, amount, _confirmed in lines])
+    message = manual_column_message(prepared)
+    if message is not None:
+        raise PriorYearRejected(message, 422)
+    stored = await _replace_lines(
+        session, org_id=org_id, year_end=year_end, totals=prepared
+    )
+    _clear_source(year_end)
+    year_end.comparative_source = "filed_accounts"
+    year_end.comparative_source_sha256 = source_sha256
+    year_end.prior_year_validated = True
+    year_end.first_financial_period = False
+    await _audit(
+        session,
+        org_id=org_id,
+        user_id=user_id,
+        action="prior_year_confirmed",
+        year_end_id=year_end.id,
+        new_value={"year_end_id": str(year_end.id), "source": "filed_accounts"},
+    )
+    await session.flush()
+    return stored
 
 
 async def mark_first_financial_period(

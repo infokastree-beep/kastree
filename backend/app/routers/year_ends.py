@@ -5,6 +5,7 @@ Parsing runs in the worker (`tb_import_worker`), not in this request handler.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import uuid
 from decimal import Decimal, InvalidOperation
@@ -15,9 +16,11 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     Depends,
+    File,
     Header,
     HTTPException,
     Response,
+    UploadFile,
     status,
 )
 from fastapi.responses import JSONResponse
@@ -71,6 +74,9 @@ from app.schemas.year_end import (
     MappingDifferenceOut,
     PriorYearCheckOut,
     PriorYearConfirmRequest,
+    FiledAccountsConfirmRequest,
+    FiledAccountsPreviewResponse,
+    FiledAccountsProposalOut,
     PriorYearFinalRequest,
     StartNextYearRequest,
     StartNextYearResponse,
@@ -143,9 +149,11 @@ from app.services.size_eligibility import (
     exact_amount,
     record_size_assessment,
 )
+from app.services.filed_accounts_import import propose_filed_accounts
 from app.services.prior_year import (
     PriorYearRejected,
     PriorYearView,
+    confirm_from_filed_accounts,
     confirm_from_final,
     confirm_from_trial_balance,
     confirm_prior_year,
@@ -213,7 +221,12 @@ from app.services.render_jobs import (
     job_for_version,
     run_docx_job,
 )
-from app.services.source_storage import SourceObjectStorage, get_source_storage
+from app.services.source_storage import (
+    SourceObjectStorage,
+    get_source_storage,
+    practice_storage_key,
+)
+from app.services.upload_security import UploadRejected, inspect_upload
 from app.services.tb_import_worker import run_tb_import_job
 from app.services.final_workspace import (
     company_details_from_workspace,
@@ -1756,6 +1769,209 @@ async def confirm_prior_year_from_final(
     except PriorYearRejected as exc:
         _raise_prior_year(exc)
     return _prior_year_page(view)
+
+
+async def _read_filed_accounts_pdf(file: UploadFile) -> bytes:
+    from app.services.upload_security import MAX_UPLOAD_BYTES
+
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        block = await file.read(1024 * 1024)
+        if not block:
+            break
+        total += len(block)
+        if total > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=400, detail="File exceeds 50MB limit")
+        chunks.append(block)
+    return b"".join(chunks)
+
+
+@router.post(
+    "/{year_end_id}/prior-year/from-filed-accounts",
+    response_model=FiledAccountsPreviewResponse,
+)
+async def preview_filed_accounts(
+    year_end_id: uuid.UUID,
+    auth: Annotated[AuthContext, Depends(require_member_work)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    storage: Annotated[SourceObjectStorage, Depends(get_source_storage)],
+    file: Annotated[UploadFile, File()],
+    idempotency_key: Annotated[str | None, Header()] = None,
+) -> FiledAccountsPreviewResponse:
+    """Store last year's accounts and propose lines. Writes no comparative."""
+    key = _idempotency_key(idempotency_key)
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    await _refuse_closed_year_end(session, org_id=auth.org_id, year_end=year_end)
+    if year_end.prior_year_validated:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Comparatives are already saved. They cannot be overwritten.",
+        )
+    content = await _read_filed_accounts_pdf(file)
+    try:
+        inspected = inspect_upload(content, file.filename)
+    except UploadRejected as exc:
+        raise HTTPException(status_code=400, detail=exc.detail) from exc
+    if inspected.detected_type != "pdf":
+        raise HTTPException(
+            status_code=400,
+            detail="Last year's accounts must be a PDF.",
+        )
+    digest = hashlib.sha256(content).hexdigest()
+    existing = (
+        await session.execute(
+            select(SourceDocument).where(
+                SourceDocument.org_id == auth.org_id,
+                SourceDocument.idempotency_key == key,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        if existing.sha256 != digest or existing.company_id != year_end.company_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Idempotency-Key was already used for a different file",
+            )
+        document = existing
+    else:
+        document_id = uuid.uuid4()
+        storage_key = practice_storage_key(
+            org_id=auth.org_id,
+            company_id=year_end.company_id,
+            document_id=document_id,
+        )
+        document = SourceDocument(
+            id=document_id,
+            org_id=auth.org_id,
+            company_id=year_end.company_id,
+            storage_key=storage_key,
+            original_filename=inspected.filename,
+            detected_type=inspected.detected_type,
+            byte_size=len(content),
+            sha256=digest,
+            idempotency_key=key,
+            created_by_user_id=auth.user_id,
+        )
+        session.add(document)
+        try:
+            await session.flush()
+        except IntegrityError as exc:
+            if "findraft_source_documents_idempotency_key" not in str(exc.orig):
+                raise
+            await session.rollback()
+            await aset_rls_org_id(session, auth.org_id)
+            raced = (
+                await session.execute(
+                    select(SourceDocument).where(
+                        SourceDocument.org_id == auth.org_id,
+                        SourceDocument.idempotency_key == key,
+                    )
+                )
+            ).scalar_one_or_none()
+            if (
+                raced is None
+                or raced.sha256 != digest
+                or raced.company_id != year_end.company_id
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Idempotency-Key was already used for a different file",
+                ) from exc
+            document = raced
+        else:
+            await asyncio.to_thread(
+                storage.put,
+                key=storage_key,
+                body=content,
+                content_type=inspected.content_type,
+            )
+    try:
+        proposals = propose_filed_accounts(content)
+    except PriorYearRejected as exc:
+        _raise_prior_year(exc)
+    return FiledAccountsPreviewResponse(
+        source_document_id=document.id,
+        proposals=[
+            FiledAccountsProposalOut(
+                canonical_line=row.canonical_line,
+                amount=amount_text(row.amount),
+                excerpt=row.excerpt,
+                page=row.page,
+            )
+            for row in proposals
+        ],
+    )
+
+
+@router.post(
+    "/{year_end_id}/prior-year/from-filed-accounts/confirm",
+    response_model=PriorYearResponse,
+)
+async def confirm_filed_accounts_route(
+    year_end_id: uuid.UUID,
+    body: FiledAccountsConfirmRequest,
+    auth: Annotated[AuthContext, Depends(require_member_work)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> PriorYearResponse:
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    await _refuse_closed_year_end(session, org_id=auth.org_id, year_end=year_end)
+    document = (
+        await session.execute(
+            select(SourceDocument).where(
+                SourceDocument.id == body.source_document_id,
+                SourceDocument.org_id == auth.org_id,
+                SourceDocument.company_id == year_end.company_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if document is None or document.detected_type != "pdf":
+        raise HTTPException(status_code=404, detail="Source document not found")
+    try:
+        stored = await confirm_from_filed_accounts(
+            session,
+            org_id=auth.org_id,
+            user_id=auth.user_id,
+            year_end=year_end,
+            lines=[
+                (line.canonical_line, line.amount, line.confirmed)
+                for line in body.lines
+            ],
+            matches_filed_accounts=body.matches_filed_accounts,
+            source_sha256=document.sha256,
+        )
+    except PriorYearRejected as exc:
+        _raise_prior_year(exc)
+    except IntegrityError as exc:
+        if "findraft_year_ends_comparative_source_check" not in str(exc.orig):
+            raise
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "The filed-accounts source is not available until "
+                "the database revision is applied."
+            ),
+        ) from exc
+    return PriorYearResponse(
+        year_end_id=year_end.id,
+        prior_year_validated=year_end.prior_year_validated,
+        first_financial_period=year_end.first_financial_period,
+        comparative_source=year_end.comparative_source,
+        lines=[
+            PriorYearLineOut(
+                canonical_line=line.canonical_line,
+                amount=amount_text(line.amount),
+            )
+            for line in stored
+        ],
+    )
 
 
 @router.post(

@@ -788,3 +788,80 @@ def _parse_text_line(
     if not name:
         return None
     return code, name, debit, credit
+
+
+@dataclass(frozen=True)
+class PdfPageText:
+    """One page of locally extracted text. Page numbers start at 1."""
+
+    page: int
+    text: str
+
+
+def extract_pdf_page_texts(content: bytes) -> tuple[PdfPageText, ...]:
+    """Read page text with pdfplumber, then the OCR fallback. No model call."""
+    if not content.startswith(PDF_MAGIC):
+        raise PdfTbExtractError(
+            "This file is not a valid PDF (missing %PDF header)."
+        )
+    if pdf_is_password_protected(content):
+        raise PdfTbExtractError(PASSWORD_PROTECTED_MESSAGE)
+
+    pages: list[PdfPageText] = []
+    native_chars = 0
+    try:
+        with pdfplumber.open(BytesIO(content)) as pdf:
+            if len(pdf.pages) == 0:
+                raise PdfTbExtractError("PDF has no pages.")
+            for index, page in enumerate(pdf.pages, start=1):
+                text = page.extract_text() or ""
+                native_chars += len(text)
+                pages.append(PdfPageText(page=index, text=text))
+    except PdfTbExtractError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — surface as extraction failure
+        logger.exception("pdfplumber page-text extraction failed")
+        raise PdfTbExtractError(
+            f"Could not read this PDF ({type(exc).__name__})."
+        ) from exc
+
+    if native_chars >= MIN_NATIVE_TEXT_CHARS:
+        return tuple(pages)
+    return _ocr_page_texts(content)
+
+
+def _ocr_page_texts(content: bytes) -> tuple[PdfPageText, ...]:
+    """OCR fallback used when the PDF has little native text."""
+    try:
+        import fitz  # PyMuPDF
+        import pytesseract
+        from PIL import Image
+    except ImportError as exc:  # pragma: no cover — deps declared in requirements
+        raise PdfTbExtractError(
+            "OCR dependencies are not installed on this server."
+        ) from exc
+
+    try:
+        doc = fitz.open(stream=content, filetype="pdf")
+    except Exception as exc:  # noqa: BLE001
+        raise PdfTbExtractError("Could not open PDF for OCR.") from exc
+
+    pages: list[PdfPageText] = []
+    try:
+        for index, page in enumerate(doc, start=1):
+            pix = page.get_pixmap(dpi=OCR_RENDER_DPI)
+            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+            longest = max(image.size)
+            if longest > OCR_MAX_IMAGE_SIDE:
+                scale = OCR_MAX_IMAGE_SIDE / float(longest)
+                image = image.resize(
+                    (max(1, int(image.width * scale)), max(1, int(image.height * scale))),
+                    Image.Resampling.LANCZOS,
+                )
+            text = pytesseract.image_to_string(image, config="--psm 6")
+            pages.append(PdfPageText(page=index, text=text))
+    finally:
+        doc.close()
+    if not pages:
+        raise PdfTbExtractError("PDF has no pages.")
+    return tuple(pages)
