@@ -33,6 +33,21 @@ export interface ClientListResponse {
   offset: number;
 }
 
+export interface RecentItem {
+  entity_type: string;
+  entity_id: string;
+  action: string;
+  changed_at: string;
+  label: string;
+  client_id: string | null;
+  year_end_id: string | null;
+}
+
+export interface RecentsResponse {
+  note: string;
+  items: RecentItem[];
+}
+
 export interface ICompany {
   id: string;
   client_id: string;
