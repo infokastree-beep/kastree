@@ -46,7 +46,7 @@ def test_migration_only_widens_the_source_check() -> None:
 
 
 def test_code_head_is_the_filed_accounts_revision() -> None:
-    assert code_heads() == ("q2r3s4t5u6",)
+    assert code_heads() == ("r3s4t5u6v7",)
 
 
 @pytest.mark.asyncio

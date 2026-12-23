@@ -104,6 +104,32 @@ def _delete_org(org_id: uuid.UUID) -> None:
             {"oid": oid},
         )
         session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_overrides "
+                "DISABLE TRIGGER findraft_narrative_overrides_draft_guard"
+            )
+        )
+        session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_history "
+                "DISABLE TRIGGER findraft_narrative_history_append_only"
+            )
+        )
+        session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_history "
+                "DISABLE TRIGGER findraft_narrative_history_draft_guard"
+            )
+        )
+        session.execute(
+            text("DELETE FROM findraft_narrative_history WHERE org_id = :oid"),
+            {"oid": oid},
+        )
+        session.execute(
+            text("DELETE FROM findraft_narrative_overrides WHERE org_id = :oid"),
+            {"oid": oid},
+        )
+        session.execute(
             text("DELETE FROM findraft_confirmed_mappings WHERE org_id = :oid"),
             {"oid": oid},
         )
@@ -165,6 +191,24 @@ def _delete_org(org_id: uuid.UUID) -> None:
             text(
                 "ALTER TABLE findraft_disclosure_answers "
                 "ENABLE TRIGGER findraft_disclosure_answers_locked_draft"
+            )
+        )
+        session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_overrides "
+                "ENABLE TRIGGER findraft_narrative_overrides_draft_guard"
+            )
+        )
+        session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_history "
+                "ENABLE TRIGGER findraft_narrative_history_append_only"
+            )
+        )
+        session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_history "
+                "ENABLE TRIGGER findraft_narrative_history_draft_guard"
             )
         )
         session.execute(

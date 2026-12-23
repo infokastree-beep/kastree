@@ -69,6 +69,7 @@ import { StatutorySublineReview } from "@/components/statutory/StatutorySublineR
 import { WorkspaceSidebar } from "@/components/statutory/WorkspaceSidebar";
 import { DocumentSidebar } from "@/components/statutory/DocumentSidebar";
 import { ReviewRunPanel } from "@/components/statutory/ReviewRunPanel";
+import { NarrativeEditor } from "@/components/statutory/NarrativeEditor";
 import {
   DOCUMENT_SECTION_ORDER,
   FACT_PREVIEW_SECTIONS,
@@ -1666,6 +1667,12 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       {documentView && isDocumentSection(sectionId) ? (
         <section className="space-y-4" data-testid="statutory-document-face">
           {previewFrame}
+          <NarrativeEditor
+            yearEndId={yearEndId}
+            sectionId={sectionId}
+            noteId={noteId}
+            canEdit={documentWritable}
+          />
           <p
             className="text-sm text-ink-secondary"
             data-testid="statutory-section-changed"

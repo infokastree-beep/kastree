@@ -385,6 +385,18 @@ async def _live_composed(org_id: uuid.UUID, draft_id: uuid.UUID) -> dict[str, ob
         _html, sections = compose_year_end_parts(
             document, year_end, company=company, disclosure_flags=flags
         )
+        from app.services.narrative import apply_open_overrides
+
+        _html, sections = await apply_open_overrides(
+            session,
+            org_id=org_id,
+            year_end=year_end,
+            company=company,
+            document=document,
+            html=_html,
+            sections=sections,
+            draft=draft,
+        )
         page_header, signature = docx_presentation(
             document,
             report_setup=year_end.report_setup,

@@ -107,6 +107,26 @@ def revision_token(payload: dict[str, object]) -> str:
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
+async def _override_fingerprint(
+    session: AsyncSession,
+    *,
+    org_id: uuid.UUID,
+    draft: object,
+) -> list[dict[str, str]]:
+    if draft is None:
+        return []
+    draft_id = getattr(draft, "id", None)
+    if not isinstance(draft_id, uuid.UUID):
+        return []
+    from app.services.narrative import override_map
+
+    overrides = await override_map(session, org_id=org_id, draft_id=draft_id)
+    return [
+        {"section_id": section_id, "body": body}
+        for section_id, body in sorted(overrides.items())
+    ]
+
+
 def _letterhead_payload(company: Company) -> dict[str, object]:
     incorporated = (
         "" if company.incorporated_on is None else company.incorporated_on.isoformat()
@@ -181,6 +201,9 @@ async def preview_revision_payload(
             for line in prior
         ],
         "report_setup": year_end.report_setup,
+        "narrative_overrides": await _override_fingerprint(
+            session, org_id=org_id, draft=draft
+        ),
         "row_version": 0 if draft is None else draft.row_version,
         "signing_directors": list(signing),
         "subline_choices": [
@@ -260,6 +283,19 @@ async def build_section_preview(
                 disclosure_flags=flags,
             )
         watermark = document.watermark
+        from app.services.narrative import apply_open_overrides, latest_draft
+
+        latest = await latest_draft(session, org_id=org_id, year_end=year_end)
+        full_html, sections = await apply_open_overrides(
+            session,
+            org_id=org_id,
+            year_end=year_end,
+            company=company,
+            document=document,
+            html=full_html,
+            sections=sections,
+            draft=latest,
+        )
     section_html = extract_section_html(full_html, section_id)
     if section_html is None and section_id == "income-retained":
         section_html = absent_retained_section()

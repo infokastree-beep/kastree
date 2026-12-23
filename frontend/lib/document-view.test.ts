@@ -172,5 +172,6 @@ describe("unrenderable document preview", () => {
     assert.equal(workspace.includes("statutory-figure-blocked"), true);
     assert.equal(workspace.includes("statutory-figure-fix"), true);
     assert.equal(workspace.includes("FACT_PREVIEW_SECTIONS"), true);
+    assert.equal(workspace.includes("NarrativeEditor"), true);
   });
 });

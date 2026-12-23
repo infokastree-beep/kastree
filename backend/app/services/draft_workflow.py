@@ -1503,6 +1503,16 @@ async def supersede_final(
                 answer=value,
             )
         )
+    if user_id is not None:
+        from app.services.narrative import copy_overrides
+
+        await copy_overrides(
+            session,
+            org_id=org_id,
+            user_id=user_id,
+            source=draft,
+            target=created,
+        )
     await append_audit_log(
         session,
         org_id=org_id,
@@ -1994,6 +2004,18 @@ async def finalise_draft(
             year_end,
             company=letterhead,
             disclosure_flags=adjusted.flags,
+        )
+        from app.services.narrative import apply_open_overrides
+
+        composed_html, sections = await apply_open_overrides(
+            session,
+            org_id=org_id,
+            year_end=year_end,
+            company=letterhead,
+            document=document,
+            html=composed_html,
+            sections=sections,
+            draft=draft,
         )
         page_header, signature = docx_presentation_for_year_end(document, year_end)
         composed_docx = payload_from_composed(

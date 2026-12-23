@@ -91,7 +91,7 @@ class CarriedForwardRejected(Exception):
 class CarriedItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    key: str = Field(min_length=1, max_length=80)
+    key: str = Field(min_length=1, max_length=120)
     kind: ItemKind
     section: str = Field(min_length=1, max_length=40)
     label: str = Field(min_length=1, max_length=120)
@@ -182,6 +182,7 @@ async def copy_carried_forward(
     source_draft: DraftVersion,
     created: YearEnd,
     opened: DraftVersion,
+    user_id: uuid.UUID | None = None,
 ) -> None:
     """Copy allowed facts onto the new year end and mark each unconfirmed."""
     await aset_rls_org_id(session, org_id)
@@ -257,6 +258,27 @@ async def copy_carried_forward(
                 value=answer.answer,
             )
         )
+    if user_id is not None:
+        from app.services.narrative import copy_overrides
+
+        copied = await copy_overrides(
+            session,
+            org_id=org_id,
+            user_id=user_id,
+            source=source_draft,
+            target=opened,
+        )
+        for section_id in copied:
+            section = "notes" if section_id.startswith("notes:") else section_id
+            items.append(
+                _item(
+                    key=f"narrative:{section_id}",
+                    kind="narrative",
+                    section=section,
+                    label=section_id,
+                    value=LAST_YEAR_WORDING,
+                )
+            )
     if not items:
         created.carried_forward = {"version": CARRIED_VERSION, "items": []}
     else:
