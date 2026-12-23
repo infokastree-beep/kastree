@@ -595,6 +595,16 @@ class DraftStatusView(BaseModel):
     readiness: str | None = None
 
 
+class ReadinessSectionOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    label: str
+    state: Literal["blocker", "needs input", "complete"]
+    blocker_codes: list[str]
+    fix: DashboardFixOut
+
+
 class DashboardResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -611,6 +621,7 @@ class DashboardResponse(BaseModel):
     disclosure_questions: list[DisclosureQuestionOut] = Field(default_factory=list)
     checks: list[DashboardCheckOut]
     adjustments_notice: str | None = None
+    readiness_sections: list[ReadinessSectionOut] = Field(default_factory=list)
 
 
 class AdjustmentLineIn(BaseModel):

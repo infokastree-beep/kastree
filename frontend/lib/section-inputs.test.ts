@@ -15,9 +15,11 @@ import {
   notesParticularChildren,
   otherMattersComplete,
   recordsComplete,
+  sidebarDashboardAgree,
   sidebarInputChildren,
   withSignatories,
   type DirectorsReportStored,
+  type ReadinessSection,
   type SectionFacts,
 } from "./section-inputs.ts";
 import type { WorkspaceSection } from "./workspace-sections.ts";
@@ -147,7 +149,7 @@ describe("section input completeness", () => {
       otherMattersComplete(stored({ accounting_period_change_filed: null }), []),
       false,
     );
-    const rows = directorsReportChildren(facts(), []);
+    const rows = directorsReportChildren(readinessFixture("needs input"));
     assert.deepEqual(
       rows.map((row) => row.label),
       [
@@ -157,17 +159,16 @@ describe("section input completeness", () => {
         "Principal activities",
       ],
     );
-    assert.equal(rows[0]?.status, "complete");
-    assert.equal(rows[1]?.status, "missing");
-    assert.equal(rows[3]?.status, "complete");
+    assert.equal(rows[0]?.status, "needs input");
+    assert.equal(rows[1]?.status, "needs input");
+    assert.equal(rows[3]?.status, "needs input");
     const children = sidebarInputChildren(
       {
         compilation: [
           { id: "approval", number: null, label: "Approval", anchor: "approval" },
         ],
       },
-      facts(),
-      [],
+      readinessFixture("complete"),
     );
     assert.equal(children.compilation?.at(-1)?.id, "compilation-date");
     assert.equal(children.compilation?.[0]?.id, "approval");
@@ -175,47 +176,73 @@ describe("section input completeness", () => {
   });
 });
 
+function readinessFixture(
+  state: ReadinessSection["state"],
+): ReadinessSection[] {
+  return [
+    "starting-position",
+    "company",
+    "people",
+    "cover-and-contents",
+    "directors-report",
+    "responsibilities-and-approval",
+    "statements",
+    "policies",
+    "notes",
+    "particulars",
+    "practice",
+    "checks",
+    "finalise",
+  ].map((id) => ({
+    id,
+    label: id,
+    state,
+    blocker_codes: state === "blocker" ? ["V-CO-001"] : [],
+    fix: { section: "review" },
+  }));
+}
+
 describe("notes particulars rows", () => {
-  it("marks a Yes with an empty slot missing and a recorded class complete", () => {
-    const questions = [
-      {
-        flag_name: "RPT_EXISTS",
-        question: "Were there related-party transactions?",
-        group: "Related parties",
-        note: "N7_RPT",
-        answer: "yes" as const,
-      },
-      {
-        flag_name: "DIRECTORS_EXIST",
-        question: "Did any directors serve?",
-        group: "Other",
-        note: "N0_ENTITY",
-        answer: "no" as const,
-      },
-    ];
-    const rows = notesParticularChildren(
-      {
-        related_party_particulars: null,
-        directors_remuneration_particulars: null,
-        loan_terms_particulars: null,
-        guarantee_particulars: null,
-        subsequent_events_particulars: "A lease was signed.",
-        share_classes: [
-          {
-            class_name: "Ordinary",
-            authorised_number: null,
-            issued_number: 7,
-            nominal_value: "1.50",
-          },
-        ],
-      },
-      questions,
-    );
+  it("takes particulars status from the server readiness section", () => {
+    const rows = notesParticularChildren(readinessFixture("blocker"));
     const byId = Object.fromEntries(rows.map((row) => [row.id, row.status]));
-    assert.equal(byId["share-capital"], "complete");
-    assert.equal(byId["related-parties"], "missing");
-    assert.equal(byId["directors-remuneration"], "complete");
-    assert.equal(byId["subsequent-events"], "complete");
+    assert.equal(byId["share-capital"], "blocker");
+    assert.equal(byId["related-parties"], "blocker");
+    assert.equal(byId["directors-remuneration"], "blocker");
+    assert.equal(byId["subsequent-events"], "blocker");
+  });
+});
+
+describe("sidebar and dashboard agreement", () => {
+  it("gives every sidebar input row the same state as its readiness section", () => {
+    const sections = readinessFixture("complete").map((section) => {
+      if (section.id === "directors-report") {
+        return { ...section, state: "blocker" as const, blocker_codes: ["V-CO-029"] };
+      }
+      if (section.id === "practice") {
+        return { ...section, state: "needs input" as const };
+      }
+      if (section.id === "particulars") {
+        return { ...section, state: "complete" as const };
+      }
+      return section;
+    });
+    const children = sidebarInputChildren({}, sections);
+    assert.equal(sidebarDashboardAgree(children, sections), true);
+    assert.equal(children["directors-report"]?.[0]?.status, "blocker");
+    assert.equal(children.compilation?.[0]?.status, "needs input");
+    assert.equal(
+      children.notes?.find((child) => child.id === "share-capital")?.status,
+      "complete",
+    );
+    const disagreed = {
+      ...children,
+      "directors-report": (children["directors-report"] ?? []).map((child) => ({
+        ...child,
+        status: "complete" as const,
+      })),
+    };
+    assert.equal(sidebarDashboardAgree(disagreed, sections), false);
   });
 });
 
