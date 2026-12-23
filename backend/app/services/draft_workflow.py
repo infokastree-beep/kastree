@@ -1792,6 +1792,20 @@ async def finalise_draft(
     _expect_version(draft, row_version)
     if draft.status == "final":
         raise DraftRejected("FINAL output is never recomputed", 409)
+    from app.services.carried_forward import (
+        CarriedForwardRejected,
+        parse_carried_forward,
+        unconfirmed_message,
+    )
+
+    try:
+        rolled = parse_carried_forward(year_end.carried_forward)
+    except CarriedForwardRejected as exc:
+        raise DraftRejected(exc.detail, 409) from exc
+    if rolled is not None:
+        blocked = unconfirmed_message(rolled)
+        if blocked is not None:
+            raise DraftRejected(blocked, 409)
     from app.services.company_details import (
         incorporation_output_message_for_year_end,
     )
@@ -1921,6 +1935,8 @@ async def finalise_draft(
             "Carried-over disclosure answers have not been acknowledged.",
             409,
         )
+    from app.services.carried_forward import snapshot_carried_forward
+
     statement = statement_response(
         StatutoryStatements(
             watermark=document.watermark,
@@ -2024,6 +2040,7 @@ async def finalise_draft(
         "traffic": light,
         "note_library": _copied_library(draft.note_library),
         "workspace": workspace_snapshot(year_end, letterhead),
+        "carried_forward": snapshot_carried_forward(year_end),
     }
     if carried:
         await append_audit_log(

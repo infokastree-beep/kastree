@@ -28,6 +28,7 @@ import {
   type ParticularsWrite,
 } from "@/components/statutory/ParticularsForm";
 import { DraftList } from "@/components/statutory/DraftList";
+import { CarriedForwardPanel } from "@/components/statutory/CarriedForwardPanel";
 import { StartNextYear } from "@/components/statutory/StartNextYear";
 import { PriorYearComparatives } from "@/components/statutory/PriorYearComparatives";
 import {
@@ -1769,6 +1770,10 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
           />
           {yearEnd ? (
             <>
+              <CarriedForwardPanel
+                yearEndId={yearEndId}
+                canConfirm={Boolean(canEditDetails && writable)}
+              />
               <SizeInputs
                 firstPeriod={yearEnd.first_financial_period}
                 currency={companyCurrencyQuery.data?.functional_currency ?? null}

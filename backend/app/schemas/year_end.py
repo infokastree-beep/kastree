@@ -312,6 +312,34 @@ class StartNextYearRequest(BaseModel):
     confirm: bool
 
 
+class CarriedForwardItemOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    kind: str
+    section: str
+    label: str
+    narrative: bool
+    state: str
+    wording_notice: str | None = None
+    confirmed_by_user_id: uuid.UUID | None = None
+    confirmed_at: datetime | None = None
+
+
+class CarriedForwardResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int | None
+    items: list[CarriedForwardItemOut]
+    not_carried: list[str]
+
+
+class CarriedForwardConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(min_length=1, max_length=80)
+
+
 class StartNextYearResponse(BaseModel):
     """What carries, what the preparer must do, and the new year end after confirm."""
 

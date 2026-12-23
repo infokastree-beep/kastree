@@ -74,6 +74,9 @@ from app.schemas.year_end import (
     MappingDifferenceOut,
     PriorYearCheckOut,
     PriorYearConfirmRequest,
+    CarriedForwardConfirmRequest,
+    CarriedForwardItemOut,
+    CarriedForwardResponse,
     FiledAccountsConfirmRequest,
     FiledAccountsPreviewResponse,
     FiledAccountsProposalOut,
@@ -148,6 +151,13 @@ from app.services.size_eligibility import (
     assess_size,
     exact_amount,
     record_size_assessment,
+)
+from app.services.carried_forward import (
+    LAST_YEAR_WORDING,
+    NOT_CARRIED,
+    CarriedForwardRejected,
+    confirm_carried_item,
+    read_carried_forward,
 )
 from app.services.filed_accounts_import import propose_filed_accounts
 from app.services.prior_year import (
@@ -2010,6 +2020,86 @@ async def post_start_next_year(
     )
 
 
+def _carried_response(record: object) -> CarriedForwardResponse:
+    from app.services.carried_forward import CarriedForward
+
+    if record is None:
+        return CarriedForwardResponse(
+            version=None, items=[], not_carried=list(NOT_CARRIED)
+        )
+    if not isinstance(record, CarriedForward):
+        raise HTTPException(status_code=422, detail="The carried-forward record is unreadable.")
+    return CarriedForwardResponse(
+        version=record.version,
+        items=[
+            CarriedForwardItemOut(
+                key=item.key,
+                kind=item.kind,
+                section=item.section,
+                label=item.label,
+                narrative=item.narrative,
+                state=item.state,
+                wording_notice=(
+                    LAST_YEAR_WORDING
+                    if item.narrative and item.state == "unconfirmed"
+                    else None
+                ),
+                confirmed_by_user_id=item.confirmed_by_user_id,
+                confirmed_at=item.confirmed_at,
+            )
+            for item in record.items
+        ],
+        not_carried=list(NOT_CARRIED),
+    )
+
+
+@router.get(
+    "/{year_end_id}/carried-forward",
+    response_model=CarriedForwardResponse,
+)
+async def get_carried_forward(
+    year_end_id: uuid.UUID,
+    auth: Annotated[AuthContext, Depends(require_reader)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> CarriedForwardResponse:
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    try:
+        record = await read_carried_forward(year_end)
+    except CarriedForwardRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return _carried_response(record)
+
+
+@router.post(
+    "/{year_end_id}/carried-forward/confirm",
+    response_model=CarriedForwardResponse,
+)
+async def post_carried_forward_confirm(
+    year_end_id: uuid.UUID,
+    body: CarriedForwardConfirmRequest,
+    auth: Annotated[AuthContext, Depends(require_member_work)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> CarriedForwardResponse:
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    try:
+        record = await confirm_carried_item(
+            session,
+            org_id=auth.org_id,
+            user_id=auth.user_id,
+            year_end=year_end,
+            key=body.key,
+        )
+    except CarriedForwardRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return _carried_response(record)
+
+
 @router.post(
     "/{year_end_id}/first-financial-period",
     response_model=YearEndResponse,
@@ -3043,6 +3133,16 @@ async def post_draft_finalise(
     year_end = await _owned_year_end(
         session, year_end_id=year_end_id, org_id=auth.org_id
     )
+    try:
+        carried = await read_carried_forward(year_end)
+    except CarriedForwardRejected as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from exc
+    if carried is not None:
+        from app.services.carried_forward import unconfirmed_message
+
+        blocked = unconfirmed_message(carried)
+        if blocked is not None:
+            raise HTTPException(status_code=409, detail=blocked)
     await _refuse_incorporation(
         session, org_id=auth.org_id, year_end=year_end, final=True
     )

@@ -20,6 +20,7 @@ tests/test_filed_accounts_import.py
 tests/test_filed_accounts_source_column.py
 tests/test_drafts_list.py
 tests/test_start_next_year.py
+tests/test_carried_forward.py
 tests/test_contact_api.py
 tests/test_country_of_incorporation.py
 tests/test_draft_locking.py
