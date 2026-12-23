@@ -52,6 +52,7 @@ app/schemas/notification.py
 app/schemas/organisation.py
 app/schemas/pdf_extract.py
 app/schemas/report_setup.py
+app/schemas/narrative.py
 app/schemas/review_checks.py
 app/schemas/section_changes.py
 app/schemas/risk.py
@@ -98,6 +99,7 @@ app/services/prior_period.py
 app/services/prior_year.py
 app/services/filed_accounts_import.py
 app/services/carried_forward.py
+app/services/narrative.py
 app/services/review_checks.py
 app/services/section_changes.py
 app/services/rate_limit.py

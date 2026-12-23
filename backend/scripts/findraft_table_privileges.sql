@@ -19,6 +19,7 @@
 --   findraft_confirmed_mappings_immutable
 -- Tables with no such trigger that are still append-only by design:
 --   archived_records, findraft_draft_operations
+-- findraft_narrative_history is append-only: SELECT and INSERT only.
 -- subscription_events keeps UPDATE. The Stripe webhook stamps processed_at
 -- on the row it just inserted. DELETE stays revoked.
 
@@ -32,7 +33,8 @@ DECLARE
     'findraft_draft_operations',
     'findraft_tb_lines',
     'findraft_fa_lines',
-    'findraft_confirmed_mappings'
+    'findraft_confirmed_mappings',
+    'findraft_narrative_history'
   ];
   -- Stripe stamps processed_at after insert. The row is not deleted.
   stamp_only text[] := ARRAY['subscription_events'];

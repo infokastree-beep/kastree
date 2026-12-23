@@ -29,7 +29,7 @@ def test_migration_adds_carried_forward_without_a_default() -> None:
     assert "GRANT ALL" not in executable
     assert "SET DEFAULT" not in source
     assert "carried_forward" in YearEnd.__table__.columns
-    assert code_heads() == ("q2r3s4t5u6",)
+    assert code_heads() == ("r3s4t5u6v7",)
 
 
 def test_carried_forward_is_nullable_with_no_server_default() -> None:

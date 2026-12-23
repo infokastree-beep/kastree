@@ -64,6 +64,7 @@ _CLEANUP_GRANTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("findraft_tb_lines", ("UPDATE", "DELETE")),
     ("findraft_fa_lines", ("UPDATE", "DELETE")),
     ("findraft_confirmed_mappings", ("UPDATE", "DELETE")),
+    ("findraft_narrative_history", ("UPDATE", "DELETE")),
     ("subscription_events", ("DELETE",)),
 )
 
@@ -176,6 +177,8 @@ def _force_rls_on_all_tables() -> None:
         "findraft_disclosure_answers",
         "findraft_draft_operations",
         "findraft_render_jobs",
+        "findraft_narrative_overrides",
+        "findraft_narrative_history",
     )
     with open_owner_session() as session:
         for table in tables:
@@ -470,6 +473,32 @@ def provisioned_org() -> Iterator[dict]:
             text("DELETE FROM findraft_disclosure_answers WHERE org_id = :oid"),
             {"oid": str(data["org_id"])},
         )
+        session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_overrides "
+                "DISABLE TRIGGER findraft_narrative_overrides_draft_guard"
+            )
+        )
+        session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_history "
+                "DISABLE TRIGGER findraft_narrative_history_append_only"
+            )
+        )
+        session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_history "
+                "DISABLE TRIGGER findraft_narrative_history_draft_guard"
+            )
+        )
+        session.execute(
+            text("DELETE FROM findraft_narrative_history WHERE org_id = :oid"),
+            {"oid": str(data["org_id"])},
+        )
+        session.execute(
+            text("DELETE FROM findraft_narrative_overrides WHERE org_id = :oid"),
+            {"oid": str(data["org_id"])},
+        )
         _delete_append_only(
             session,
             "findraft_confirmed_mappings",
@@ -568,6 +597,24 @@ def provisioned_org() -> Iterator[dict]:
         session.execute(
             text("DELETE FROM organisations WHERE id = :oid"),
             {"oid": str(data["org_id"])},
+        )
+        session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_overrides "
+                "ENABLE TRIGGER findraft_narrative_overrides_draft_guard"
+            )
+        )
+        session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_history "
+                "ENABLE TRIGGER findraft_narrative_history_append_only"
+            )
+        )
+        session.execute(
+            text(
+                "ALTER TABLE findraft_narrative_history "
+                "ENABLE TRIGGER findraft_narrative_history_draft_guard"
+            )
         )
         session.execute(
             text("ALTER TABLE audit_logs ENABLE TRIGGER findraft_audit_log_append_only")

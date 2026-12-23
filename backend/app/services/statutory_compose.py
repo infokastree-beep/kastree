@@ -192,6 +192,102 @@ def compose_year_end_pdf(
     return html
 
 
+def split_narrative(body: str) -> list[str]:
+    """Paragraphs of an edited section. Blank lines separate them."""
+    return [part.strip() for part in body.split("\n\n") if part.strip()]
+
+
+def generated_narrative(
+    sections: list[dict[str, object]], section_id: str
+) -> str | None:
+    """The composed wording for one editable section, or None when it is absent."""
+    if section_id.startswith("notes:"):
+        code = section_id.removeprefix("notes:")
+        for section in sections:
+            if section.get("kind") != "notes":
+                continue
+            notes = section.get("notes")
+            if not isinstance(notes, list):
+                return None
+            for note in notes:
+                if isinstance(note, dict) and note.get("code") == code:
+                    body = note.get("body")
+                    return body if isinstance(body, str) else None
+        return None
+    for section in sections:
+        if section.get("anchor") != section_id:
+            continue
+        paragraphs = section.get("paragraphs")
+        if not isinstance(paragraphs, list):
+            return None
+        lines = [item for item in paragraphs if isinstance(item, str)]
+        return "\n\n".join(lines)
+    return None
+
+
+def apply_narrative_overrides(
+    sections: list[dict[str, object]], overrides: Mapping[str, str]
+) -> None:
+    """Replace narrative paragraphs. Statement rows and amounts stay put."""
+    if not overrides:
+        return
+    for section in sections:
+        anchor = section.get("anchor")
+        if isinstance(anchor, str) and anchor in overrides:
+            section["paragraphs"] = split_narrative(overrides[anchor])
+        if section.get("kind") != "notes":
+            continue
+        notes = section.get("notes")
+        if not isinstance(notes, list):
+            continue
+        for note in notes:
+            if not isinstance(note, dict):
+                continue
+            code = note.get("code")
+            if not isinstance(code, str):
+                continue
+            body = overrides.get(f"notes:{code}")
+            if body is None:
+                continue
+            note["body"] = body
+            note["paragraphs"] = split_narrative(body)
+
+
+def rerender_year_end_html(
+    document: StatutoryStatements,
+    year_end: YearEnd,
+    sections: list[dict[str, object]],
+    *,
+    company: Company | None,
+) -> str:
+    """HTML for sections that already include any narrative override."""
+    currency = "GBP"
+    if company is not None:
+        currency = company.functional_currency or "GBP"
+    setup_raw = year_end.report_setup
+    if setup_raw is None:
+        setup = _default_setup(year_end.period_start, year_end.period_end, currency)
+    elif not isinstance(setup_raw, dict):
+        raise ValueError("report setup is malformed")
+    else:
+        setup = _validated_setup(setup_raw)
+    approved = (
+        "" if year_end.approval_date is None else year_end.approval_date.isoformat()
+    )
+    company_name = document.company_name
+    if not company_name and company is not None:
+        company_name = company.name
+    return render_statutory_html(
+        company_name=company_name,
+        sections=sections,
+        watermark=document.watermark,
+        approval_date=approved,
+        signing_directors=_signing_phrase(year_end.signing_directors),
+        statement_label=_statement_label(document, setup.statement_type),
+        composed=True,
+    )
+
+
 def compose_year_end_parts(
     document: StatutoryStatements,
     year_end: YearEnd,

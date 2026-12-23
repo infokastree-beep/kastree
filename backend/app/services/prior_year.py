@@ -1295,6 +1295,7 @@ async def start_next_year(
         source_draft=source_draft,
         created=created,
         opened=opened,
+        user_id=user_id,
     )
     await confirm_from_final(
         session,

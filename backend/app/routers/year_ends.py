@@ -57,6 +57,12 @@ from app.schemas.report_setup import (
     ReportSetupResponse,
     ReportSetupWrite,
 )
+from app.schemas.narrative import (
+    NarrativeHistoryOut,
+    NarrativePageOut,
+    NarrativeReset,
+    NarrativeWrite,
+)
 from app.schemas.review_checks import ReviewChecksResponse, review_checks_response
 from app.schemas.section_changes import SectionChangeOut, SectionChangesResponse
 from app.schemas.statutory_preview import (
@@ -277,7 +283,6 @@ from app.services.statutory_present import evidence_response, statement_response
 from app.services.statutory_compose import (
     PREVIEW_CONTENT_SECURITY_POLICY,
     PreviewChild,
-    compose_year_end_pdf,
 )
 from app.services.statutory_preview import (
     PreviewRejected,
@@ -1379,6 +1384,132 @@ async def get_statutory_preview(
 
 
 @router.get(
+    "/{year_end_id}/narrative",
+    response_model=NarrativePageOut,
+)
+async def get_narrative(
+    year_end_id: uuid.UUID,
+    auth: Annotated[AuthContext, Depends(require_reader)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> NarrativePageOut:
+    """Narrative wording for the latest draft. Another practice is 404."""
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    company = await _company_for_year_end(
+        session, year_end=year_end, org_id=auth.org_id
+    )
+    from app.services.narrative import NarrativeRejected, read_narrative
+
+    try:
+        page = await read_narrative(
+            session, org_id=auth.org_id, year_end=year_end, company=company
+        )
+    except NarrativeRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return NarrativePageOut.model_validate(page)
+
+
+@router.get(
+    "/{year_end_id}/narrative/history",
+    response_model=list[NarrativeHistoryOut],
+)
+async def get_narrative_history(
+    year_end_id: uuid.UUID,
+    section_id: str,
+    auth: Annotated[AuthContext, Depends(require_reader)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[NarrativeHistoryOut]:
+    """Who changed one narrative section, with the previous and new wording."""
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    from app.services.narrative import read_history
+
+    rows = await read_history(
+        session,
+        org_id=auth.org_id,
+        year_end=year_end,
+        section_id=section_id,
+    )
+    return [NarrativeHistoryOut.model_validate(row) for row in rows]
+
+
+@router.put(
+    "/{year_end_id}/narrative",
+    response_model=NarrativePageOut,
+)
+async def put_narrative(
+    year_end_id: uuid.UUID,
+    body: NarrativeWrite,
+    auth: Annotated[AuthContext, Depends(require_member_work)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> NarrativePageOut:
+    """Store one narrative override. A closed draft is refused."""
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    company = await _company_for_year_end(
+        session, year_end=year_end, org_id=auth.org_id
+    )
+    from app.services.narrative import NarrativeRejected, save_narrative
+
+    try:
+        page = await save_narrative(
+            session,
+            org_id=auth.org_id,
+            user_id=auth.user_id,
+            year_end=year_end,
+            company=company,
+            section_id=body.section_id,
+            body=body.body,
+            row_version=body.row_version,
+            confirm_digits=body.confirm_digits,
+        )
+    except NarrativeRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return NarrativePageOut.model_validate(page)
+
+
+@router.post(
+    "/{year_end_id}/narrative/reset",
+    response_model=NarrativePageOut,
+)
+async def post_narrative_reset(
+    year_end_id: uuid.UUID,
+    body: NarrativeReset,
+    auth: Annotated[AuthContext, Depends(require_member_work)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> NarrativePageOut:
+    """Drop one override and record the reset. No new wording is stored."""
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    company = await _company_for_year_end(
+        session, year_end=year_end, org_id=auth.org_id
+    )
+    from app.services.narrative import NarrativeRejected, reset_narrative
+
+    try:
+        page = await reset_narrative(
+            session,
+            org_id=auth.org_id,
+            user_id=auth.user_id,
+            year_end=year_end,
+            company=company,
+            section_id=body.section_id,
+            row_version=body.row_version,
+        )
+    except NarrativeRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return NarrativePageOut.model_validate(page)
+
+
+@router.get(
     "/{year_end_id}/review-checks",
     response_model=ReviewChecksResponse,
 )
@@ -1512,8 +1643,15 @@ async def get_adopted_statement_pdf(
             if draft is None
             else await disclosure_flags(session, org_id=auth.org_id, draft_id=draft.id)
         )
-        html = compose_year_end_pdf(
-            document, year_end, company=company, disclosure_flags=flags
+        from app.services.narrative import open_draft_pdf_html
+
+        html = await open_draft_pdf_html(
+            session,
+            org_id=auth.org_id,
+            year_end=year_end,
+            company=company,
+            document=document,
+            disclosure_flags=flags,
         )
         filename = "statutory-statements-draft.pdf"
     pdf = write_statement_pdf(html)
@@ -2530,8 +2668,15 @@ async def get_statement_pdf(
             if draft is None
             else await disclosure_flags(session, org_id=auth.org_id, draft_id=draft.id)
         )
-        html = compose_year_end_pdf(
-            document, year_end, company=company, disclosure_flags=flags
+        from app.services.narrative import open_draft_pdf_html
+
+        html = await open_draft_pdf_html(
+            session,
+            org_id=auth.org_id,
+            year_end=year_end,
+            company=company,
+            document=document,
+            disclosure_flags=flags,
         )
         filename = "statutory-statements-draft.pdf"
     pdf = write_statement_pdf(html)
