@@ -68,6 +68,7 @@ import type { TrialBalancePage } from "@/lib/trial-balance-page";
 import { StatutorySublineReview } from "@/components/statutory/StatutorySublineReview";
 import { WorkspaceSidebar } from "@/components/statutory/WorkspaceSidebar";
 import { DocumentSidebar } from "@/components/statutory/DocumentSidebar";
+import { ReviewRunPanel } from "@/components/statutory/ReviewRunPanel";
 import {
   DOCUMENT_SECTION_ORDER,
   FACT_PREVIEW_SECTIONS,
@@ -523,6 +524,14 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
         getToken,
       }),
     enabled: statementsQuery.data?.renderable === true,
+  });
+  const reviewRunQuery = useQuery({
+    queryKey: ["review-checks", yearEndId],
+    queryFn: () =>
+      apiFetch<{
+        last_run: { ran_by: string | null; ran_at: string | null };
+      }>(`/year-ends/${yearEndId}/review-checks`, { getToken }),
+    enabled: yearEndQuery.isSuccess,
   });
   const sectionChangesQuery = useQuery({
     queryKey: ["section-changes", yearEndId],
@@ -1491,6 +1500,16 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       </div>
       </div>
 
+      {documentView ? (
+        <ReviewRunPanel
+          yearEndId={yearEndId}
+          getToken={getToken}
+          lastRun={reviewRunQuery.data?.last_run ?? null}
+          onRan={() => {
+            void reviewRunQuery.refetch();
+          }}
+        />
+      ) : null}
       {error ? (
         <p
           className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"

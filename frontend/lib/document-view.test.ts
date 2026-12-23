@@ -115,6 +115,22 @@ describe("readiness summary", () => {
     assert.equal(workspace.includes("blocker_codes.join"), false);
     assert.equal(workspace.includes("statutory-readiness-details"), true);
     assert.equal(workspace.includes("statutory-readiness-next"), true);
+    assert.equal(workspace.includes("ReviewRunPanel"), true);
+    assert.equal(workspace.includes("documentView ? ("), true);
+  });
+});
+
+describe("on-request review checks", () => {
+  it("keeps the run button in the document view", () => {
+    const panel = readFileSync(
+      join(here, "../components/statutory/ReviewRunPanel.tsx"),
+      "utf8",
+    );
+    assert.equal(panel.includes("Run review checks"), true);
+    assert.equal(panel.includes("Arithmetic"), true);
+    assert.equal(panel.includes("Agreement"), true);
+    assert.equal(panel.includes("Disclosures"), true);
+    assert.equal(panel.includes("statutory-review-last-run"), true);
   });
 });
 

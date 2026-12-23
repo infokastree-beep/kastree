@@ -57,6 +57,7 @@ from app.schemas.report_setup import (
     ReportSetupResponse,
     ReportSetupWrite,
 )
+from app.schemas.review_checks import ReviewChecksResponse, review_checks_response
 from app.schemas.section_changes import SectionChangeOut, SectionChangesResponse
 from app.schemas.statutory_preview import (
     PreviewChildOut,
@@ -64,6 +65,7 @@ from app.schemas.statutory_preview import (
     SectionOutlineResponse,
     StatutoryPreviewResponse,
 )
+from app.services.review_checks import ReviewReport, last_review_run, run_review_checks
 from app.services.section_changes import last_section_changes
 from app.schemas.year_end import (
     FixedAssetLineOut,
@@ -1374,6 +1376,57 @@ async def get_statutory_preview(
             for child in preview.children
         ],
     )
+
+
+@router.get(
+    "/{year_end_id}/review-checks",
+    response_model=ReviewChecksResponse,
+)
+async def get_review_checks(
+    year_end_id: uuid.UUID,
+    auth: Annotated[AuthContext, Depends(require_reader)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> ReviewChecksResponse:
+    """Last review run. This read does not recompute or write."""
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    last = await last_review_run(
+        session, org_id=auth.org_id, year_end_id=year_end.id
+    )
+    return review_checks_response(ReviewReport(last_run=last, results=()))
+
+
+@router.post(
+    "/{year_end_id}/review-checks",
+    response_model=ReviewChecksResponse,
+)
+async def post_review_checks(
+    year_end_id: uuid.UUID,
+    auth: Annotated[AuthContext, Depends(require_reader)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> ReviewChecksResponse:
+    """Rerun the deterministic review. A closed draft is not written."""
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    company = await _company_for_year_end(
+        session, year_end=year_end, org_id=auth.org_id
+    )
+    try:
+        report = await run_review_checks(
+            session,
+            org_id=auth.org_id,
+            user_id=auth.user_id,
+            year_end=year_end,
+            company=company,
+            record_run=True,
+        )
+    except ReconciliationRejected as exc:
+        raise _adoption_error(exc) from exc
+    return review_checks_response(report)
 
 
 @router.get(
