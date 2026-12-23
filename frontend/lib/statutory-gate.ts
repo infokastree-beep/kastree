@@ -24,6 +24,7 @@ export type Product2Access = {
 };
 
 export type StatutoryUser = {
+  id?: string;
   email: string;
   role: "owner" | "admin" | "member" | "viewer";
   is_platform_admin: boolean;

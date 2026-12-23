@@ -57,12 +57,14 @@ from app.schemas.report_setup import (
     ReportSetupResponse,
     ReportSetupWrite,
 )
+from app.schemas.section_changes import SectionChangeOut, SectionChangesResponse
 from app.schemas.statutory_preview import (
     PreviewChildOut,
     SectionOutlineItem,
     SectionOutlineResponse,
     StatutoryPreviewResponse,
 )
+from app.services.section_changes import last_section_changes
 from app.schemas.year_end import (
     FixedAssetLineOut,
     FixedAssetTotalOut,
@@ -1371,6 +1373,42 @@ async def get_statutory_preview(
             )
             for child in preview.children
         ],
+    )
+
+
+@router.get(
+    "/{year_end_id}/section-changes",
+    response_model=SectionChangesResponse,
+)
+async def get_section_changes(
+    year_end_id: uuid.UUID,
+    auth: Annotated[AuthContext, Depends(require_reader)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> SectionChangesResponse:
+    """Who last changed each document section. Another practice is 404."""
+    await aset_rls_org_id(session, auth.org_id)
+    year_end = await _owned_year_end(
+        session, year_end_id=year_end_id, org_id=auth.org_id
+    )
+    company = await _company_for_year_end(
+        session, year_end=year_end, org_id=auth.org_id
+    )
+    rows = await last_section_changes(
+        session,
+        org_id=auth.org_id,
+        year_end=year_end,
+        company_id=company.id,
+    )
+    return SectionChangesResponse(
+        sections=[
+            SectionChangeOut(
+                section_id=row.section_id,
+                changed_by=row.changed_by,
+                changed_at=row.changed_at,
+                action=row.action,
+            )
+            for row in rows
+        ]
     )
 
 
