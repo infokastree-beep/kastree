@@ -67,6 +67,17 @@ import { TrialBalanceSwitch } from "@/components/statutory/TrialBalanceSwitch";
 import type { TrialBalancePage } from "@/lib/trial-balance-page";
 import { StatutorySublineReview } from "@/components/statutory/StatutorySublineReview";
 import { WorkspaceSidebar } from "@/components/statutory/WorkspaceSidebar";
+import { DocumentSidebar } from "@/components/statutory/DocumentSidebar";
+import {
+  DOCUMENT_SECTION_ORDER,
+  STATEMENT_SECTIONS,
+  documentSectionForFix,
+  isDocumentSection,
+  readWorkspaceView,
+  writeWorkspaceView,
+  type WorkspaceView,
+} from "@/lib/document-view";
+import { firstBlocker, readinessPlainLine } from "@/lib/readiness-labels";
 import {
   scrollAnchorFor,
   showsPageNumberNote,
@@ -220,31 +231,32 @@ function flagLabel(flag: string): string {
     .join(" ");
 }
 
-function nextReadinessSection(
-  sections: readonly ReadinessSection[],
-): ReadinessSection | null {
-  return (
-    sections.find((section) => section.state === "blocker") ??
-    sections.find((section) => section.state === "needs input") ??
-    null
-  );
-}
-
 function ReadinessSummary({
   yearEndId,
   sections,
   readOnly,
+  documentView,
 }: {
   yearEndId: string;
   sections: readonly ReadinessSection[];
   readOnly: boolean;
+  documentView: boolean;
 }) {
+  const [showDetails, setShowDetails] = useState(false);
   if (sections.length === 0) {
     return null;
   }
   const done = sections.filter((section) => section.state === "complete").length;
-  const blockers = sections.filter((section) => section.state === "blocker");
-  const next = nextReadinessSection(sections);
+  const open = sections.filter((section) => section.state !== "complete");
+  const next = firstBlocker(sections);
+  const nextHref =
+    next == null
+      ? null
+      : documentView
+        ? `/year-ends/${yearEndId}/draft?section=${encodeURIComponent(
+            documentSectionForFix(next.fix.section),
+          )}${next.fix.note ? `&note=${encodeURIComponent(next.fix.note)}` : ""}`
+        : fixHref(yearEndId, next.fix);
   return (
     <div
       className="mt-3 rounded-md border border-line px-3 py-2"
@@ -254,26 +266,45 @@ function ReadinessSummary({
       <p className="text-sm font-semibold text-ink" data-testid="statutory-readiness-count">
         {done} of {sections.length} sections done
       </p>
-      {blockers.length > 0 ? (
+      {open.length > 0 ? (
         <ul
           className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink"
           data-testid="statutory-readiness-blockers"
         >
-          {blockers.map((section) => (
-            <li key={section.id}>
-              {section.label}
-              {section.blocker_codes.length > 0
-                ? ` (${section.blocker_codes.join(", ")})`
-                : ""}
-            </li>
+          {open.map((section) => (
+            <li key={section.id}>{readinessPlainLine(section)}</li>
           ))}
         </ul>
       ) : (
         <p className="mt-2 text-sm text-ink-secondary">No open blockers.</p>
       )}
-      {next && !readOnly ? (
+      {open.some((section) => section.blocker_codes.length > 0) ? (
+        <button
+          type="button"
+          data-testid="statutory-readiness-details"
+          onClick={() => setShowDetails((current) => !current)}
+          className="mt-2 text-xs font-semibold text-ink-secondary underline"
+        >
+          {showDetails ? "Hide details" : "Details"}
+        </button>
+      ) : null}
+      {showDetails ? (
+        <ul
+          className="mt-2 list-disc space-y-1 pl-5 text-xs text-ink-secondary"
+          data-testid="statutory-readiness-codes"
+        >
+          {open.flatMap((section) =>
+            section.blocker_codes.map((code) => (
+              <li key={`${section.id}-${code}`}>
+                {section.label}: {code}
+              </li>
+            )),
+          )}
+        </ul>
+      ) : null}
+      {next && nextHref && !readOnly ? (
         <Link
-          href={fixHref(yearEndId, next.fix)}
+          href={nextHref}
           data-testid="statutory-readiness-next"
           className="mt-2 inline-flex rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink"
         >
@@ -361,6 +392,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
     { ...EMPTY_LINE },
     { ...EMPTY_LINE },
   ]);
+  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("document");
 
   const meQuery = useQuery({
     queryKey: ["users", "me"],
@@ -448,14 +480,25 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
         : section,
     ),
   );
-  const openSectionId = activeSection(catalogue, searchParams.get("section"));
+  const requestedSection = searchParams.get("section");
+  const documentView = workspaceView === "document";
+  const openSectionId =
+    documentView && (requestedSection == null || requestedSection === "")
+      ? catalogue.some((section) => section.id === "cover")
+        ? "cover"
+        : activeSection(catalogue, requestedSection)
+      : requestedSection === "approval" || requestedSection === "audit-exemption"
+        ? requestedSection
+        : activeSection(catalogue, requestedSection);
   const openMeta = catalogue.find((section) => section.id === openSectionId);
   const previewEnabled =
     statementsQuery.data?.renderable === true &&
-    openMeta?.group === "sections" &&
-    openMeta.id !== "sections-setup" &&
-    openMeta.enabled !== false &&
-    openMeta.built !== false;
+    (openSectionId === "approval" ||
+      openSectionId === "audit-exemption" ||
+      (openMeta?.group === "sections" &&
+        openMeta.id !== "sections-setup" &&
+        openMeta.enabled !== false &&
+        openMeta.built !== false));
   const previewQuery = useQuery({
     queryKey: ["statutory-preview", yearEndId, openSectionId],
     queryFn: () =>
@@ -473,6 +516,19 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       }),
     enabled: statementsQuery.data?.renderable === true,
   });
+  const sectionChangesQuery = useQuery({
+    queryKey: ["section-changes", yearEndId],
+    queryFn: () =>
+      apiFetch<{
+        sections: {
+          section_id: string;
+          changed_by: string | null;
+          changed_at: string;
+          action: string;
+        }[];
+      }>(`/year-ends/${yearEndId}/section-changes`, { getToken }),
+    enabled: yearEndQuery.isSuccess,
+  });
 
   const forbidden = meQuery.isSuccess && !statutoryWorkspaceOpen(meQuery.data);
   const dashboard = dashboardQuery.data;
@@ -481,6 +537,9 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       (check) => check.code === "V-SEC-005" && check.passed === false,
     )?.message ?? null;
   const [showUnbuiltNotice, setShowUnbuiltNotice] = useState(false);
+  useEffect(() => {
+    setWorkspaceView(readWorkspaceView(meQuery.data?.id));
+  }, [meQuery.data?.id]);
   useEffect(() => {
     if (unbuiltMessage == null) {
       return;
@@ -528,6 +587,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
     meQuery.data?.role === "member";
   const canRecordClaim =
     meQuery.data?.role === "owner" || meQuery.data?.role === "admin";
+  const documentWritable = Boolean(canEditDetails && writable);
 
   async function saveCompany(next: CompanyDetailsWrite): Promise<void> {
     setCompanyError(null);
@@ -546,6 +606,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       setCompanySaved("Company details saved.");
       await queryClient.invalidateQueries({ queryKey: ["statutory-pack"] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-preview", yearEndId] });
+      await queryClient.invalidateQueries({ queryKey: ["section-changes", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["draft-dashboard", yearEndId] });
     } catch (caught) {
       setCompanyError(saveMessage(caught, "Company details could not be saved."));
@@ -571,6 +632,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       setApprovalSaved("Approval details saved.");
       await queryClient.invalidateQueries({ queryKey: ["statutory-pack"] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-preview", yearEndId] });
+      await queryClient.invalidateQueries({ queryKey: ["section-changes", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["draft-dashboard", yearEndId] });
     } catch (caught) {
       setApprovalError(saveMessage(caught, "Approval details could not be saved."));
@@ -596,6 +658,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       setParticularsSaved("Particulars saved.");
       await queryClient.invalidateQueries({ queryKey: ["statutory-pack"] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-preview", yearEndId] });
+      await queryClient.invalidateQueries({ queryKey: ["section-changes", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["draft-dashboard", yearEndId] });
     } catch (caught) {
       setParticularsError(saveMessage(caught, "Particulars could not be saved."));
@@ -621,6 +684,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       setReportSaved("Directors' report saved.");
       await queryClient.invalidateQueries({ queryKey: ["statutory-pack"] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-preview", yearEndId] });
+      await queryClient.invalidateQueries({ queryKey: ["section-changes", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["draft-dashboard", yearEndId] });
     } catch (caught) {
       setReportError(saveMessage(caught, "The directors' report could not be saved."));
@@ -652,6 +716,9 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
         queryKey: ["statutory-preview", yearEndId],
       });
       await queryClient.invalidateQueries({
+        queryKey: ["section-changes", yearEndId],
+      });
+      await queryClient.invalidateQueries({
         queryKey: ["draft-dashboard", yearEndId],
       });
     } catch (caught) {
@@ -677,6 +744,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       );
       queryClient.setQueryData(["report-setup", yearEndId], saved);
       await queryClient.invalidateQueries({ queryKey: ["statutory-preview", yearEndId] });
+      await queryClient.invalidateQueries({ queryKey: ["section-changes", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-outline", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["draft-dashboard", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-pack"] });
@@ -719,6 +787,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       );
       queryClient.setQueryData(["report-setup", yearEndId], saved);
       await queryClient.invalidateQueries({ queryKey: ["statutory-preview", yearEndId] });
+      await queryClient.invalidateQueries({ queryKey: ["section-changes", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-outline", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["draft-dashboard", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-pack"] });
@@ -773,6 +842,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
     await queryClient.invalidateQueries({ queryKey: ["draft-dashboard", yearEndId] });
     await queryClient.invalidateQueries({ queryKey: ["statutory-pack"] });
     await queryClient.invalidateQueries({ queryKey: ["statutory-preview", yearEndId] });
+    await queryClient.invalidateQueries({ queryKey: ["section-changes", yearEndId] });
     await queryClient.invalidateQueries({ queryKey: ["year-end", yearEndId] });
     await queryClient.invalidateQueries({ queryKey: ["draft-notes", yearEndId] });
   }
@@ -1011,6 +1081,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       await queryClient.invalidateQueries({ queryKey: ["draft-dashboard", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-pack"] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-preview", yearEndId] });
+      await queryClient.invalidateQueries({ queryKey: ["section-changes", yearEndId] });
       return null;
     } catch (caught) {
       if (caught instanceof ApiError) {
@@ -1062,6 +1133,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       await queryClient.invalidateQueries({ queryKey: ["year-end", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["draft-dashboard", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-preview", yearEndId] });
+      await queryClient.invalidateQueries({ queryKey: ["section-changes", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-pack"] });
     } catch (caught) {
       setClaimError(saveMessage(caught, "The audit exemption could not be recorded."));
@@ -1082,6 +1154,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
       await queryClient.invalidateQueries({ queryKey: ["year-end", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["draft-dashboard", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-preview", yearEndId] });
+      await queryClient.invalidateQueries({ queryKey: ["section-changes", yearEndId] });
       await queryClient.invalidateQueries({ queryKey: ["statutory-pack"] });
     } catch (caught) {
       setConditionsError(
@@ -1230,24 +1303,52 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
 
   return (
     <div className="flex items-start gap-6" data-testid="statutory-draft-workspace">
-      <WorkspaceSidebar
-        sections={sidebarSections(sections, dashboard?.status)}
-        activeId={sectionId}
-        childrenBySection={inputChildren}
-        activeChildId={
-          sectionId === "directors-report"
-            ? reportNote
-            : sectionId === "compilation" && showCompilationForm(noteId)
-              ? "compilation-date"
-              : noteId
-        }
-        onSelect={selectSection}
-        onSelectChild={(parentId, childId) => {
-          router.replace(
-            `/year-ends/${yearEndId}/draft?section=${encodeURIComponent(parentId)}&note=${encodeURIComponent(childId)}`,
-          );
-        }}
-      />
+      {documentView ? (
+        <DocumentSidebar
+          rows={DOCUMENT_SECTION_ORDER.filter((id) => {
+            if (id === "approval") {
+              return true;
+            }
+            const meta = catalogue.find((section) => section.id === id);
+            return meta != null && meta.built !== false && meta.enabled !== false;
+          }).map((id) => ({
+            id,
+            label:
+              id === "approval"
+                ? "Approval"
+                : (catalogue.find((section) => section.id === id)?.label ?? id),
+            children: id === "notes" ? (outlineChildren.notes ?? []) : undefined,
+          }))}
+          readiness={readinessSections}
+          activeId={sectionId}
+          activeChildId={noteId}
+          onSelect={selectSection}
+          onSelectChild={(parentId, childId) => {
+            router.replace(
+              `/year-ends/${yearEndId}/draft?section=${encodeURIComponent(parentId)}&note=${encodeURIComponent(childId)}`,
+            );
+          }}
+        />
+      ) : (
+        <WorkspaceSidebar
+          sections={sidebarSections(sections, dashboard?.status)}
+          activeId={sectionId}
+          childrenBySection={inputChildren}
+          activeChildId={
+            sectionId === "directors-report"
+              ? reportNote
+              : sectionId === "compilation" && showCompilationForm(noteId)
+                ? "compilation-date"
+                : noteId
+          }
+          onSelect={selectSection}
+          onSelectChild={(parentId, childId) => {
+            router.replace(
+              `/year-ends/${yearEndId}/draft?section=${encodeURIComponent(parentId)}&note=${encodeURIComponent(childId)}`,
+            );
+          }}
+        />
+      )}
       <div className="min-w-0 flex-1 space-y-6">
       <div className="space-y-3">
       <StandingWordingNotice place="workspace-header" />
@@ -1300,14 +1401,40 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
             draft.
           </p>
         </div>
-        {yearEnd.adopted_trial_balance_id ? (
-          <Link
-            href={`/dashboard/${yearEnd.adopted_trial_balance_id}/statements?tab=Statutory`}
-            className="text-sm font-medium text-accent underline-offset-2 hover:underline"
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            data-testid="statutory-view-document"
+            aria-pressed={documentView}
+            onClick={() => {
+              setWorkspaceView("document");
+              writeWorkspaceView(meQuery.data?.id, "document");
+            }}
+            className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink"
           >
-            Back to statements
-          </Link>
-        ) : null}
+            Document
+          </button>
+          <button
+            type="button"
+            data-testid="statutory-view-classic"
+            aria-pressed={!documentView}
+            onClick={() => {
+              setWorkspaceView("classic");
+              writeWorkspaceView(meQuery.data?.id, "classic");
+            }}
+            className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink"
+          >
+            Classic layout
+          </button>
+          {yearEnd.adopted_trial_balance_id ? (
+            <Link
+              href={`/dashboard/${yearEnd.adopted_trial_balance_id}/statements?tab=Statutory`}
+              className="text-sm font-medium text-accent underline-offset-2 hover:underline"
+            >
+              Back to statements
+            </Link>
+          ) : null}
+        </div>
       </div>
       </div>
 
@@ -1464,7 +1591,132 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
         </section>
       ) : null}
 
-      {sectionId === "notes" && detailsQuery.data ? (
+      {documentView && isDocumentSection(sectionId) ? (
+        <section className="space-y-4" data-testid="statutory-document-face">
+          {previewFrame}
+          <p
+            className="text-sm text-ink-secondary"
+            data-testid="statutory-section-changed"
+          >
+            {(() => {
+              const change = sectionChangesQuery.data?.sections.find(
+                (row) => row.section_id === sectionId,
+              );
+              if (change == null) {
+                return "No recorded change for this section yet.";
+              }
+              const when = new Date(change.changed_at).toLocaleString("en-IE");
+              return `Last changed by ${change.changed_by ?? "a former user"} on ${when}.`;
+            })()}
+          </p>
+          <section
+            className="space-y-3 rounded-md border border-line p-4"
+            data-testid="statutory-edit-details"
+          >
+            <h2 className="text-sm font-semibold text-ink">Edit details</h2>
+            {STATEMENT_SECTIONS.has(sectionId) ? (
+              <p className="text-sm text-ink-secondary">
+                Statement amounts stay read-only. Figures come from the trial balance.
+              </p>
+            ) : null}
+            {sectionId === "directors-responsibilities" ? (
+              <DirectorsResponsibilitiesPanel />
+            ) : null}
+            {(sectionId === "cover" ||
+              sectionId === "contents" ||
+              sectionId === "directors-info") &&
+            detailsQuery.data ? (
+              <CompanyDetailsForm
+                key={JSON.stringify(detailsQuery.data)}
+                yearEndId={yearEndId}
+                details={detailsQuery.data}
+                canEdit={documentWritable}
+                canRecordLegalForm={canRecordClaim && documentWritable}
+                busy={busy !== null}
+                companyError={companyError}
+                companySaved={companySaved}
+                onSaveCompany={(next) => void saveCompany(next)}
+              />
+            ) : null}
+            {sectionId === "directors-report" && detailsQuery.data ? (
+              reportPart === "principal-activity" ? (
+                <PrincipalActivityPanel
+                  activity={detailsQuery.data.principal_activity}
+                  yearEndId={yearEndId}
+                />
+              ) : (
+                <DirectorsReportForm
+                  key={`${reportPart}-${JSON.stringify(detailsQuery.data)}`}
+                  part={reportPart}
+                  details={detailsQuery.data}
+                  canEdit={documentWritable}
+                  busy={busy !== null}
+                  error={reportError}
+                  saved={reportSaved}
+                  onSave={(next) => void saveReport(next)}
+                />
+              )
+            ) : null}
+            {sectionId === "compilation" && detailsQuery.data ? (
+              <CompilationDetailsForm
+                key={JSON.stringify(detailsQuery.data)}
+                compilationDate={detailsQuery.data.compilation_date}
+                compilationSignatory={detailsQuery.data.compilation_signatory}
+                canEdit={documentWritable}
+                busy={busy !== null}
+                error={compilationError}
+                saved={compilationSaved}
+                onSave={(next) => void saveCompilation(next)}
+              />
+            ) : null}
+            {sectionId === "approval" && detailsQuery.data ? (
+              <ApprovalDetailsForm
+                key={JSON.stringify(detailsQuery.data)}
+                details={detailsQuery.data}
+                canEdit={documentWritable}
+                busy={busy !== null}
+                approvalError={approvalError}
+                approvalSaved={approvalSaved}
+                onSaveApproval={(next) => void saveApproval(next)}
+              />
+            ) : null}
+            {sectionId === "notes" && detailsQuery.data ? (
+              <ParticularsForm
+                key={JSON.stringify(detailsQuery.data)}
+                details={detailsQuery.data}
+                canEdit={documentWritable}
+                busy={busy !== null}
+                activeAnchor={noteId}
+                error={particularsError}
+                saved={particularsSaved}
+                onSave={(next) => void saveParticulars(next)}
+              />
+            ) : null}
+            {sectionId === "notes" && notesQuery.data ? (
+              <NotesLibrary
+                rows={notesQuery.data.rows}
+                splits={notesQuery.data.splits ?? []}
+                setOff={notesQuery.data.set_off ?? ""}
+                canEdit={documentWritable}
+                busy={busy !== null}
+                onAction={changeNoteBlock}
+              />
+            ) : null}
+            {sectionId === "notes" && dashboard?.disclosure_questions ? (
+              <DisclosureGroups
+                yearEndId={yearEndId}
+                questions={dashboard.disclosure_questions}
+                canAnswer={documentWritable}
+                busy={busy !== null}
+                onAnswer={answerDisclosure}
+                onMarkRemaining={markRemainingNo}
+              />
+            ) : null}
+          </section>
+        </section>
+      ) : null}
+
+      {!documentView && sectionId === "notes" && detailsQuery.data ? (
         <ParticularsForm
           key={JSON.stringify(detailsQuery.data)}
           details={detailsQuery.data}
@@ -1477,7 +1729,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
         />
       ) : null}
 
-      {sectionId === "notes" && notesQuery.data ? (
+      {!documentView && sectionId === "notes" && notesQuery.data ? (
         <NotesLibrary
           rows={notesQuery.data.rows}
           splits={notesQuery.data.splits ?? []}
@@ -1488,7 +1740,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
         />
       ) : null}
 
-      {activeMeta?.lock != null && sectionId !== "income" && sectionId !== "sofp" ? (
+      {!documentView && activeMeta?.lock != null && sectionId !== "income" && sectionId !== "sofp" ? (
         <section className="space-y-2" data-testid="statutory-section-panel">
           <h2 className="text-sm font-semibold text-ink">{activeMeta.label}</h2>
           {activeMeta.enabled === false ? (
@@ -1620,6 +1872,9 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
               void queryClient.invalidateQueries({
                 queryKey: ["statutory-preview", yearEndId],
               });
+              void queryClient.invalidateQueries({
+                queryKey: ["section-changes", yearEndId],
+              });
             }}
           />
           <TrialBalanceSwitch
@@ -1667,7 +1922,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
         />
       ) : null}
 
-      {sectionId === "company-details" && detailsQuery.data ? (
+      {!documentView && sectionId === "company-details" && detailsQuery.data ? (
         <CompanyDetailsForm
           key={JSON.stringify(detailsQuery.data)}
           yearEndId={yearEndId}
@@ -1681,7 +1936,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
         />
       ) : null}
 
-      {sectionId === "signatories" && detailsQuery.data ? (
+      {!documentView && sectionId === "signatories" && detailsQuery.data ? (
         <ApprovalDetailsForm
           key={JSON.stringify(detailsQuery.data)}
           details={detailsQuery.data}
@@ -1710,6 +1965,7 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
             yearEndId={yearEndId}
             sections={readinessSections}
             readOnly={dashboard.status === "final"}
+            documentView={documentView}
           />
           <p className="mt-2" data-testid="statutory-status">
             <span
@@ -2033,7 +2289,9 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
                 ))}
             </ul>
           ) : null}
-          {sectionId === "income" || sectionId === "sofp" ? previewFrame : null}
+          {!documentView && (sectionId === "income" || sectionId === "sofp")
+            ? previewFrame
+            : null}
         </section>
       ) : null}
       </div>
