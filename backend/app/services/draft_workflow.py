@@ -31,6 +31,7 @@ from app.services.disclosure_groups import (
     DisclosureQuestion,
     present_disclosure_questions,
 )
+from app.services.readiness import ReadinessFacts
 from app.services.note_library import (
     LibraryRejected,
     LibraryRow,
@@ -139,6 +140,8 @@ class Dashboard:
     carried_disclosures: tuple[str, ...]
     disclosure_questions: tuple[DisclosureQuestion, ...] = ()
     adjustments_notice: str | None = None
+    readiness_facts: ReadinessFacts | None = None
+    renderable: bool = True
 
 
 ENGINE_FILES_MISSING = (
@@ -655,6 +658,8 @@ async def dashboard_for_draft(
             carried_disclosures=(),
             disclosure_questions=questions,
             adjustments_notice=adjustments_notice_for(draft, year_end),
+            readiness_facts=None,
+            renderable=True,
         )
     try:
         if draft.tb_version_id is None:
@@ -730,6 +735,9 @@ async def dashboard_for_draft(
         tuple(checks), blocked=document.blocked, renderable=document.renderable
     )
     carried = await _carried_disclosure_names(session, org_id=org_id, draft=draft)
+    from app.services.readiness import facts_for_draft
+
+    organisation = await session.get(Organisation, org_id)
     return Dashboard(
         draft_id=draft.id,
         status=draft.status,
@@ -746,6 +754,15 @@ async def dashboard_for_draft(
         carried_disclosures=tuple(sorted(carried)),
         disclosure_questions=questions,
         adjustments_notice=adjustments_notice_for(draft, year_end),
+        readiness_facts=facts_for_draft(
+            company=company if company is not None and not company.is_deleted else None,
+            year_end=year_end,
+            organisation=organisation,
+            questions=questions,
+            renderable=document.renderable,
+            flags=flags,
+        ),
+        renderable=document.renderable,
     )
 
 
@@ -2136,7 +2153,23 @@ def _dashboard_dict(board: Dashboard) -> dict[str, object]:
         ],
         "checks": checks,
         "adjustments_notice": board.adjustments_notice,
+        "readiness_sections": _readiness_sections(board),
     }
+
+
+def _readiness_sections(board: Dashboard) -> list[dict[str, object]]:
+    from app.services.readiness import project_readiness, readiness_payload
+
+    facts = board.readiness_facts
+    return readiness_payload(
+        project_readiness(
+            checks=board.checks,
+            unanswered=board.unanswered_disclosures,
+            status=board.status,
+            can_finalise=board.can_finalise,
+            facts=facts,
+        )
+    )
 
 
 def _dashboard_from_response(payload: dict[str, object]) -> Dashboard:

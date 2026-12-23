@@ -122,7 +122,11 @@ export function WorkspaceSidebar({
               className="block text-[10px] uppercase tracking-[0.08em]"
               data-testid={`statutory-child-status-${child.anchor}`}
             >
-              {child.status === "complete" ? "Complete" : "Missing"}
+              {child.status === "complete"
+                ? "Complete"
+                : child.status === "blocker"
+                  ? "Blocker"
+                  : "Needs input"}
             </span>
           ) : null}
         </button>

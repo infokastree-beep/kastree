@@ -1,6 +1,5 @@
 /** Sidebar rows for facts that belong on a document section. */
 
-import type { DisclosureQuestion } from "@/lib/disclosure-groups";
 import type { PreviewChild } from "@/lib/section-preview";
 import type { WorkspaceSection } from "@/lib/workspace-sections";
 
@@ -40,7 +39,17 @@ export type SectionFacts = DirectorsReportStored & {
   compilation_signatory?: string | null;
 };
 
-export type InputStatus = "complete" | "missing";
+export type ReadinessState = "blocker" | "needs input" | "complete";
+
+export type ReadinessSection = {
+  id: string;
+  label: string;
+  state: ReadinessState;
+  blocker_codes: string[];
+  fix: { section: string; note?: string | null; anchor?: string | null };
+};
+
+export type InputStatus = ReadinessState;
 
 function taken<K extends keyof DirectorsReportStored>(
   stored: DirectorsReportStored,
@@ -167,10 +176,6 @@ export function otherMattersComplete(
   return details.accounting_period_change_filed != null;
 }
 
-function mark(ok: boolean): InputStatus {
-  return ok ? "complete" : "missing";
-}
-
 export const DIRECTORS_REPORT_ROW_IDS = [
   "accounting-records",
   "share-interests",
@@ -178,53 +183,58 @@ export const DIRECTORS_REPORT_ROW_IDS = [
   "principal-activity",
 ] as const;
 
+export function readinessState(
+  sections: readonly ReadinessSection[],
+  sectionId: string,
+): ReadinessState | undefined {
+  return sections.find((section) => section.id === sectionId)?.state;
+}
+
 export function directorsReportChildren(
-  details: SectionFacts | null,
-  failedCodes: readonly string[],
+  sections: readonly ReadinessSection[],
 ): PreviewChild[] {
+  const status = readinessState(sections, "directors-report");
   return [
     {
       id: "accounting-records",
       number: null,
       label: "Accounting records and dividends",
       anchor: "accounting-records",
-      status: mark(recordsComplete(details)),
+      status,
     },
     {
       id: "share-interests",
       number: null,
       label: "Interests in shares",
       anchor: "share-interests",
-      status: mark(interestsComplete(details)),
+      status,
     },
     {
       id: "other-matters",
       number: null,
       label: "Other matters",
       anchor: "other-matters",
-      status: mark(otherMattersComplete(details, failedCodes)),
+      status,
     },
     {
       id: "principal-activity",
       number: null,
       label: "Principal activities",
       anchor: "principal-activity",
-      status: mark(recorded(details?.principal_activity)),
+      status,
     },
   ];
 }
 
-export function compilationDateChild(details: SectionFacts | null): PreviewChild {
-  const complete =
-    details != null &&
-    recorded(details.compilation_date) &&
-    recorded(details.compilation_signatory);
+export function compilationDateChild(
+  sections: readonly ReadinessSection[],
+): PreviewChild {
   return {
     id: "compilation-date",
     number: null,
     label: "Date and signatory",
     anchor: "compilation-date",
-    status: mark(complete),
+    status: readinessState(sections, "practice"),
   };
 }
 
@@ -244,33 +254,10 @@ export type ParticularsStored = {
   share_classes: ShareClassInput[];
 };
 
-function answerYes(
-  questions: readonly DisclosureQuestion[],
-  flag: string,
-): boolean {
-  return questions.some(
-    (question) => question.flag_name === flag && question.answer === "yes",
-  );
-}
-
-function yesSlot(
-  questions: readonly DisclosureQuestion[],
-  flags: readonly string[],
-  text: string | null | undefined,
-): InputStatus {
-  const required = flags.some((flag) => answerYes(questions, flag));
-  if (!required) {
-    return "complete";
-  }
-  return mark(recorded(text));
-}
-
 export function notesParticularChildren(
-  details: Partial<ParticularsStored> | null,
-  questions: readonly DisclosureQuestion[],
+  sections: readonly ReadinessSection[],
 ): PreviewChild[] {
-  const classes = details?.share_classes ?? [];
-  const shareComplete = classes.some((row) => row.class_name.trim() !== "");
+  const status = readinessState(sections, "particulars");
   return [
     {
       id: "share-capital",
@@ -279,7 +266,7 @@ export function notesParticularChildren(
       anchor: "share-capital",
       note_class: "equity",
       note_class_label: "Equity",
-      status: mark(shareComplete),
+      status,
     },
     {
       id: "related-parties",
@@ -288,7 +275,7 @@ export function notesParticularChildren(
       anchor: "related-parties",
       note_class: "other",
       note_class_label: "Other",
-      status: yesSlot(questions, ["RPT_EXISTS"], details?.related_party_particulars),
+      status,
     },
     {
       id: "directors-remuneration",
@@ -297,11 +284,7 @@ export function notesParticularChildren(
       anchor: "directors-remuneration",
       note_class: "other",
       note_class_label: "Other",
-      status: yesSlot(
-        questions,
-        ["DIRECTORS_EXIST"],
-        details?.directors_remuneration_particulars,
-      ),
+      status,
     },
     {
       id: "loans-and-credit",
@@ -310,11 +293,7 @@ export function notesParticularChildren(
       anchor: "loans-and-credit",
       note_class: "creditors",
       note_class_label: "Creditors",
-      status: yesSlot(
-        questions,
-        ["CONNECTED_LOANS", "DIRECTOR_LOAN_AGREEMENTS"],
-        details?.loan_terms_particulars,
-      ),
+      status,
     },
     {
       id: "guarantees",
@@ -323,11 +302,7 @@ export function notesParticularChildren(
       anchor: "guarantees",
       note_class: "other",
       note_class_label: "Other",
-      status: yesSlot(
-        questions,
-        ["GUARANTEES_EXIST", "DIRECTOR_GUARANTEES", "DIRECTOR_GUARANTEE_AGREEMENTS"],
-        details?.guarantee_particulars,
-      ),
+      status,
     },
     {
       id: "subsequent-events",
@@ -336,23 +311,17 @@ export function notesParticularChildren(
       anchor: "subsequent-events",
       note_class: "other",
       note_class_label: "Other",
-      status: yesSlot(
-        questions,
-        ["SUBSEQUENT_EVENTS"],
-        details?.subsequent_events_particulars,
-      ),
+      status,
     },
   ];
 }
 
 export function sidebarInputChildren(
   outline: Readonly<Record<string, PreviewChild[]>>,
-  details: SectionFacts | null,
-  failedCodes: readonly string[],
-  questions: readonly DisclosureQuestion[] = [],
+  sections: readonly ReadinessSection[],
 ): Record<string, PreviewChild[]> {
   const next: Record<string, PreviewChild[]> = { ...outline };
-  const directors = directorsReportChildren(details, failedCodes);
+  const directors = directorsReportChildren(sections);
   const known = new Set<string>(DIRECTORS_REPORT_ROW_IDS);
   const extra = (outline["directors-report"] ?? []).filter(
     (child) => !known.has(child.id),
@@ -361,12 +330,43 @@ export function sidebarInputChildren(
   const compilation = (outline.compilation ?? []).filter(
     (child) => child.id !== "compilation-date",
   );
-  next.compilation = [...compilation, compilationDateChild(details)];
-  const notes = notesParticularChildren(details, questions);
+  next.compilation = [...compilation, compilationDateChild(sections)];
+  const notes = notesParticularChildren(sections);
   const noteIds = new Set(notes.map((child) => child.id));
   const existing = (outline.notes ?? []).filter((child) => !noteIds.has(child.id));
   next.notes = [...existing, ...notes];
   return next;
+}
+
+export function sidebarDashboardAgree(
+  children: Readonly<Record<string, readonly PreviewChild[]>>,
+  sections: readonly ReadinessSection[],
+): boolean {
+  const directors = readinessState(sections, "directors-report");
+  const practice = readinessState(sections, "practice");
+  const particulars = readinessState(sections, "particulars");
+  const directorsRows = (children["directors-report"] ?? []).filter((child) =>
+    (DIRECTORS_REPORT_ROW_IDS as readonly string[]).includes(child.id),
+  );
+  const compilation = (children.compilation ?? []).find(
+    (child) => child.id === "compilation-date",
+  );
+  const particularIds = new Set([
+    "share-capital",
+    "related-parties",
+    "directors-remuneration",
+    "loans-and-credit",
+    "guarantees",
+    "subsequent-events",
+  ]);
+  const particularRows = (children.notes ?? []).filter((child) =>
+    particularIds.has(child.id),
+  );
+  return (
+    directorsRows.every((child) => child.status === directors) &&
+    compilation?.status === practice &&
+    particularRows.every((child) => child.status === particulars)
+  );
 }
 
 export const SIGNATORIES_SECTION: WorkspaceSection = {

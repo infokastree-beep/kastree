@@ -203,6 +203,8 @@ describe("review screen", () => {
     assert.equal(workspace.includes('place="downloads"'), false);
     assert.equal(workspace.includes('place="review-dashboard"'), false);
     assert.equal(workspace.includes("statutory-status-pill"), true);
+    assert.equal(workspace.includes("statutory-readiness-summary"), true);
+    assert.equal(workspace.includes("statutory-readiness-next"), true);
     assert.match(workspace, /blockingCount=/);
     assert.match(workspace, /<ReviewChecks/);
     const finalise = readFileSync(

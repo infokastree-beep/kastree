@@ -41,7 +41,7 @@ import type { NoteLibraryRow, StatementLineSplit } from "@/lib/note-library";
 import { FinaliseDraft } from "@/components/statutory/FinaliseDraft";
 import { KeyFiguresCard } from "@/components/statutory/KeyFiguresCard";
 import { ReviewChecks } from "@/components/statutory/ReviewChecks";
-import { blockingFailureCount, severityTag } from "@/lib/dashboard-groups";
+import { blockingFailureCount, fixHref, severityTag } from "@/lib/dashboard-groups";
 import { formatStoredAmount } from "@/lib/currency";
 import type { DisclosureQuestion } from "@/lib/disclosure-groups";
 import {
@@ -89,6 +89,7 @@ import {
   showCompilationForm,
   sidebarInputChildren,
   withSignatories,
+  type ReadinessSection,
 } from "@/lib/section-inputs";
 
 type YearEnd = {
@@ -152,6 +153,7 @@ type DraftDashboard = {
   disclosure_questions?: DisclosureQuestion[];
   checks: DashboardCheck[];
   adjustments_notice?: string | null;
+  readiness_sections?: ReadinessSection[];
 };
 
 type StatementRow = {
@@ -215,6 +217,75 @@ function flagLabel(flag: string): string {
     .split("_")
     .map((word) => (word.length > 0 ? word[0]!.toUpperCase() + word.slice(1) : word))
     .join(" ");
+}
+
+function nextReadinessSection(
+  sections: readonly ReadinessSection[],
+): ReadinessSection | null {
+  return (
+    sections.find((section) => section.state === "blocker") ??
+    sections.find((section) => section.state === "needs input") ??
+    null
+  );
+}
+
+function ReadinessSummary({
+  yearEndId,
+  sections,
+  readOnly,
+}: {
+  yearEndId: string;
+  sections: readonly ReadinessSection[];
+  readOnly: boolean;
+}) {
+  if (sections.length === 0) {
+    return null;
+  }
+  const done = sections.filter((section) => section.state === "complete").length;
+  const blockers = sections.filter((section) => section.state === "blocker");
+  const next = nextReadinessSection(sections);
+  return (
+    <div
+      className="mt-3 rounded-md border border-line px-3 py-2"
+      data-testid="statutory-readiness-summary"
+      data-readonly={readOnly ? "true" : "false"}
+    >
+      <p className="text-sm font-semibold text-ink" data-testid="statutory-readiness-count">
+        {done} of {sections.length} sections done
+      </p>
+      {blockers.length > 0 ? (
+        <ul
+          className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink"
+          data-testid="statutory-readiness-blockers"
+        >
+          {blockers.map((section) => (
+            <li key={section.id}>
+              {section.label}
+              {section.blocker_codes.length > 0
+                ? ` (${section.blocker_codes.join(", ")})`
+                : ""}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm text-ink-secondary">No open blockers.</p>
+      )}
+      {next && !readOnly ? (
+        <Link
+          href={fixHref(yearEndId, next.fix)}
+          data-testid="statutory-readiness-next"
+          className="mt-2 inline-flex rounded-md border border-line px-3 py-1.5 text-sm font-semibold text-ink"
+        >
+          Next: {next.label}
+        </Link>
+      ) : null}
+      {readOnly ? (
+        <p className="mt-2 text-sm text-ink-secondary" data-testid="statutory-readiness-readonly">
+          Readiness is read-only on a FINAL draft.
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 function statusViewFor(dashboard: DraftDashboard): DraftStatusView {
@@ -1128,15 +1199,8 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
   const outlineChildren = Object.fromEntries(
     (outlineQuery.data?.sections ?? []).map((item) => [item.id, item.children]),
   );
-  const failedCodes = (dashboard?.checks ?? [])
-    .filter((check) => !check.passed)
-    .map((check) => check.code);
-  const inputChildren = sidebarInputChildren(
-    outlineChildren,
-    detailsQuery.data ?? null,
-    failedCodes,
-    dashboard?.disclosure_questions ?? [],
-  );
+  const readinessSections = dashboard?.readiness_sections ?? [];
+  const inputChildren = sidebarInputChildren(outlineChildren, readinessSections);
   const previewChildren =
     outlineChildren[sectionId] ?? previewQuery.data?.children ?? [];
   const scrollAnchor = scrollAnchorFor(noteId, previewChildren);
@@ -1641,6 +1705,11 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
               {dashboard.adjustments_notice}
             </p>
           ) : null}
+          <ReadinessSummary
+            yearEndId={yearEndId}
+            sections={readinessSections}
+            readOnly={dashboard.status === "final"}
+          />
           <p className="mt-2" data-testid="statutory-status">
             <span
               className="inline-flex rounded-full border border-line bg-surface-elevated px-3 py-1 text-sm font-semibold text-ink"
