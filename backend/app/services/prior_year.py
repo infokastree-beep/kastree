@@ -1286,6 +1286,16 @@ async def start_next_year(
     )
     session.add(opened)
     await session.flush()
+    from app.services.carried_forward import copy_carried_forward
+
+    await copy_carried_forward(
+        session,
+        org_id=org_id,
+        source=year_end,
+        source_draft=source_draft,
+        created=created,
+        opened=opened,
+    )
     await confirm_from_final(
         session,
         org_id=org_id,

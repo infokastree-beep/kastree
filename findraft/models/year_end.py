@@ -226,6 +226,11 @@ class YearEnd(Base):
     comparative_source_sha256: Mapped[str | None] = mapped_column(
         String(64), nullable=True, default=None
     )
+    # Roll-forward confirmations. NULL until start-next-year copies facts.
+    # Revision q2r3s4t5u6. No server default.
+    carried_forward: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB, nullable=True, default=None
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
