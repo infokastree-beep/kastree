@@ -1,0 +1,216 @@
+{
+  "wording_status": "reviewer-to-confirm",
+  "banner": "This wording is reviewer-to-confirm. It is not a reviewer sign-off.",
+  "disclosures": {
+    "FORMAT_CHANGE": {
+      "how_to": "Say whether the format of the financial statements changed, and answer the question on the disclosures page.",
+      "example": "The format is unchanged from the previous financial statements."
+    },
+    "POLICY_CHANGE": {
+      "how_to": "Say whether an accounting policy changed, and answer the question on the disclosures page.",
+      "example": "The accounting policies are unchanged."
+    },
+    "PRIOR_RECLASS": {
+      "how_to": "Say whether a comparative figure was reclassified, and answer the question on the disclosures page.",
+      "example": "No comparative figure has been reclassified."
+    },
+    "GOING_CONCERN_DEPARTURE": {
+      "how_to": "Say whether the going-concern basis was departed from, and answer the question on the disclosures page.",
+      "example": "The financial statements are prepared on the going-concern basis."
+    },
+    "GOODWILL": {
+      "how_to": "Say whether the company holds goodwill, and answer the question on the disclosures page.",
+      "example": "The company does not hold goodwill."
+    },
+    "DEV_COSTS": {
+      "how_to": "Say whether development costs are capitalised, and answer the question on the disclosures page.",
+      "example": "No development costs are capitalised."
+    },
+    "DEV_COSTS_UNREALISED": {
+      "how_to": "Say whether unrealised development costs remain, and answer the question on the disclosures page.",
+      "example": "No unrealised development costs remain on the balance sheet."
+    },
+    "REVALUATION_RESERVE": {
+      "how_to": "Say whether the company has a revaluation reserve, and answer the question on the disclosures page.",
+      "example": "The company has no revaluation reserve."
+    },
+    "REVAL_TRANSFER": {
+      "how_to": "Say whether an amount moved to or from the revaluation reserve, and answer the question on the disclosures page.",
+      "example": "No amount was transferred to or from a revaluation reserve."
+    },
+    "CAPITALISED_BORROWING": {
+      "how_to": "Say whether borrowing costs were capitalised, and answer the question on the disclosures page.",
+      "example": "No borrowing costs were capitalised."
+    },
+    "IMPAIRMENT": {
+      "how_to": "Say whether an asset was impaired, and answer the question on the disclosures page.",
+      "example": "No impairment loss was recognised."
+    },
+    "IMPAIRMENT_REVERSAL": {
+      "how_to": "Say whether an impairment was reversed, and answer the question on the disclosures page.",
+      "example": "No impairment loss was reversed."
+    },
+    "FI_FVPL": {
+      "how_to": "Say whether a financial instrument is measured at fair value through profit or loss, and answer the question.",
+      "example": "No financial instrument is measured at fair value through profit or loss."
+    },
+    "NONFI_FV": {
+      "how_to": "Say whether a non-financial asset is measured at fair value, and answer the question on the disclosures page.",
+      "example": "No non-financial asset is measured at fair value."
+    },
+    "FV_VS_HC_DIFFERS": {
+      "how_to": "Say whether fair value differs from historical cost for a disclosed item, and answer the question.",
+      "example": "Fair value does not differ from historical cost for the items disclosed."
+    },
+    "FV_DESIGNATION": {
+      "how_to": "Say whether a fair-value designation was made, and answer the question on the disclosures page.",
+      "example": "No fair-value designation was made."
+    },
+    "SECURED_CREDITORS": {
+      "how_to": "Say whether any creditor is secured, and answer the question on the disclosures page.",
+      "example": "No creditor is secured on the assets of the company."
+    },
+    "CHARGES_EXIST": {
+      "how_to": "Say whether a charge is registered, and answer the question on the disclosures page.",
+      "example": "No charge is registered against the company."
+    },
+    "GUARANTEES_EXIST": {
+      "how_to": "Say whether the company has given a guarantee, and answer the question on the disclosures page.",
+      "example": "The company has given no guarantee."
+    },
+    "UNCOMMITTED": {
+      "how_to": "Say whether an uncommitted facility exists, and answer the question on the disclosures page.",
+      "example": "The company has no uncommitted facility."
+    },
+    "PENSION_COMMITMENT": {
+      "how_to": "Say whether a pension commitment exists, and answer the question on the disclosures page.",
+      "example": "The company has no pension commitment beyond amounts already recorded."
+    },
+    "OFF_BALANCE_ARRANGEMENT": {
+      "how_to": "Say whether an off-balance-sheet arrangement exists, and answer the question on the disclosures page.",
+      "example": "The company has no off-balance-sheet arrangement."
+    },
+    "COMMITMENTS_EXIST": {
+      "how_to": "Say whether a capital or other commitment exists, and answer the question on the disclosures page.",
+      "example": "The company has no capital commitment."
+    },
+    "SUBSEQUENT_EVENTS": {
+      "how_to": "Say whether an event after the balance sheet date needs disclosure, and answer the question.",
+      "example": "No event after the balance sheet date needs disclosure."
+    },
+    "PAST_DIRECTOR_PENSION_COMMITMENTS": {
+      "how_to": "Say whether a pension commitment remains for a past director, and answer the question.",
+      "example": "No pension commitment remains for a past director."
+    },
+    "PAST_DIRECTOR_BENEFITS": {
+      "how_to": "Say whether a benefit was paid to a past director, and answer the question on the disclosures page.",
+      "example": "No benefit was paid to a past director."
+    },
+    "THIRD_PARTY_DIRECTOR_SERVICES": {
+      "how_to": "Say whether a third party paid for a director's services, and answer the question.",
+      "example": "No third party paid for the services of a director."
+    },
+    "CONNECTED_LOANS": {
+      "how_to": "Say whether a loan involves a connected person, and answer the question on the disclosures page.",
+      "example": "No loan involves a connected person."
+    },
+    "DIRECTOR_LOAN_AGREEMENTS": {
+      "how_to": "Say whether a loan agreement with a director exists, and answer the question.",
+      "example": "There is no loan agreement with a director."
+    },
+    "DIRECTOR_GUARANTEES": {
+      "how_to": "Say whether a guarantee was given for a director, and answer the question on the disclosures page.",
+      "example": "No guarantee was given for a director."
+    },
+    "DIRECTOR_GUARANTEE_AGREEMENTS": {
+      "how_to": "Say whether a guarantee agreement for a director exists, and answer the question.",
+      "example": "There is no guarantee agreement for a director."
+    },
+    "DIRECTOR_MATERIAL_INTEREST": {
+      "how_to": "Say whether a director had a material interest in a company transaction, and answer the question.",
+      "example": "No director had a material interest in a transaction of the company."
+    },
+    "SMALL_GROUP_EXEMPTION": {
+      "how_to": "Say whether the small-group exemption is claimed, and answer the question on the disclosures page.",
+      "example": "The small-group exemption is not claimed."
+    },
+    "OWN_SHARES_HELD": {
+      "how_to": "Say whether the company holds its own shares, and answer the question on the disclosures page.",
+      "example": "The company does not hold any of its own shares."
+    },
+    "IS_SUBSIDIARY": {
+      "how_to": "Say whether the company is a subsidiary, and answer the question on the disclosures page.",
+      "example": "The company is not a subsidiary."
+    },
+    "RPT_EXISTS": {
+      "how_to": "Say whether a related-party transaction took place, and answer the question on the disclosures page.",
+      "example": "No related-party transaction took place."
+    },
+    "HAS_EMPLOYEES": {
+      "how_to": "Say whether the company had employees, and answer the question on the disclosures page.",
+      "example": "The company had no employees other than the directors."
+    },
+    "DIRECTORS_EXIST": {
+      "how_to": "Confirm that the directors are recorded, and answer the question on the disclosures page.",
+      "example": "The directors who served are named in the directors' report."
+    },
+    "REQUIRED_BY_FORMAT": {
+      "how_to": "Say whether the statutory format requires a further disclosure, and answer the question.",
+      "example": "The statutory format does not require a further disclosure."
+    },
+    "FORMAT_COMBINED": {
+      "how_to": "Say whether statement lines were combined, and answer the question on the disclosures page.",
+      "example": "No statement lines were combined."
+    },
+    "SET_OFF_USED": {
+      "how_to": "Say whether assets and liabilities were set off, and answer the question on the disclosures page.",
+      "example": "No asset and liability were set off."
+    },
+    "MULTI_ITEM_ASSET": {
+      "how_to": "Say whether one asset line combines more than one class, and answer the question.",
+      "example": "Each asset line is a single class."
+    },
+    "HAS_FOREIGN": {
+      "how_to": "Say whether a foreign-currency balance exists, and answer the question on the disclosures page.",
+      "example": "The company has no foreign-currency balance."
+    }
+  },
+  "directors_report": {
+    "accounting_records_location": {
+      "how_to": "Record the place where the accounting records are kept, on the directors' report.",
+      "example": "The accounting records are kept at the registered office."
+    },
+    "interim_dividend": {
+      "how_to": "Record the interim dividend, or record that none was paid, on the directors' report.",
+      "example": "No interim dividend was paid during the financial year."
+    },
+    "recommended_dividend": {
+      "how_to": "Record the recommended dividend, or record that none is recommended, on the directors' report.",
+      "example": "The directors do not recommend a final dividend."
+    },
+    "share_interests": {
+      "how_to": "Record each director's and the secretary's interests in shares, on the directors' report.",
+      "example": "The directors and the secretary held no shares in the company."
+    },
+    "own_shares_particulars": {
+      "how_to": "Record the particulars of own shares when the company holds them.",
+      "example": "The company acquired its own shares and holds them in treasury."
+    },
+    "subsequent_events_particulars": {
+      "how_to": "Record the particulars of events since the balance sheet date when such an event exists.",
+      "example": "An event since the balance sheet date is described in the directors' report."
+    },
+    "research_development": {
+      "how_to": "Say whether research and development must be reported, and record the particulars when it must.",
+      "example": "No research and development information is required to be reported."
+    },
+    "political_donations": {
+      "how_to": "Say whether political donations must be reported, and record the particulars when they must.",
+      "example": "No political donations are required to be reported."
+    },
+    "accounting_period_change_filed": {
+      "how_to": "Say whether a change of accounting period was filed, on the directors' report.",
+      "example": "No change of accounting period was filed."
+    }
+  }
+}
