@@ -819,11 +819,11 @@ customers:
 
 | Account | Organisation |
 |---------|--------------|
-| Mark | Mark's Organization |
-| Jie | Jie's Organization |
+| the founder (personal test account) | the founder's test organisation |
+| a second test user | the second test user's organisation |
 | the practice owner | kastree's Organization |
 
-**Waitlist rows during window (4 total):** all founder/test entries — Mark's own
+**Waitlist rows during window (4 total):** all founder/test entries — the founder's own
 address, `prod-waitlist-*@example.com`, and plus-address test aliases.
 No third-party customer waitlist signups existed.
 
@@ -832,11 +832,11 @@ No third-party customer waitlist signups existed.
 | Time | Event |
 |------|-------|
 | 22:37:32 | Commit `74fdcfc` ships `/admin` + `GET /admin/overview` gated only by `require_roles("owner")` — no platform-admin allowlist. |
-| 22:37:34 | Railway deployment `fe32cb0f` goes live with ungated admin. **Exposure starts.** |
+| 22:37:34 | Railway deployment `<deploy-1>` goes live with ungated admin. **Exposure starts.** |
 | 23:33:53 | Fix committed (`f6cb675` — `require_platform_admin()` + `PLATFORM_ADMIN_EMAILS`). |
-| 23:33:54 | Railway redeploy `ce142529` triggered by setting `PLATFORM_ADMIN_EMAILS` env var — **still running `74fdcfc` code** because fix was pushed only to Cursor `origin`, not GitHub. Env var alone had no effect. |
+| 23:33:54 | Railway redeploy `<deploy-2>` triggered by setting `PLATFORM_ADMIN_EMAILS` env var — **still running `74fdcfc` code** because fix was pushed only to Cursor `origin`, not GitHub. Env var alone had no effect. |
 | ~23:44 | **Discovered** — the practice owner (kastree org owner) saw full platform admin data; should have received 403. |
-| 23:44:24 | Fix pushed to `github/main`; Railway deployment `458660e0` goes live with `require_platform_admin()`. **Exposure ends.** |
+| 23:44:24 | Fix pushed to `github/main`; Railway deployment `<deploy-3>` goes live with `require_platform_admin()`. **Exposure ends.** |
 
 **Exposure window:** ~**67 minutes** (22:37:34 → 23:44:24 UTC).
 
@@ -845,7 +845,7 @@ allowlist. (2) Fix was committed and pushed to Cursor `origin` but **not** to
 `github` (Railway's deploy source); setting Railway env vars redeployed stale code.
 
 **Verification after fix:** Live production HTTP tests confirmed the practice owner
-and Jie → **403**, Mark → **200**.
+and the second test user → **403**, the founder (the allowlisted platform admin) → **200**.
 
 **Structural safeguard added:** `scripts/verify_remotes_in_sync.sh`,
 `scripts/verify_railway_deploy_marker.sh`, and `scripts/verify_security_deploy.sh`
@@ -856,7 +856,7 @@ and Jie → **403**, Mark → **200**.
 
 **Not a security gap.** The backend fix is live: `GET /admin/overview` requires
 `require_platform_admin()` and returns **403** for non-founder org owners
-(the practice owner, Jie). Verified in production.
+(the practice owner, the second test user). Verified in production.
 
 **Cosmetic frontend gap:** the **Admin** nav link can still appear for non-founder
 org owners because production Vercel CDN is serving a **stale frontend bundle**
@@ -935,7 +935,7 @@ but **do not rely on the admin user list for outreach** until placeholders are
 backfilled. Run `backend/scripts/backfill_user_emails_from_clerk.py` against
 production, or wait for `user.updated` webhooks after enabling them in Clerk.
 **2026-09-02:** all three production users were backfilled from Clerk
-(Jie, Mark, and the practice owner).
+(the founder, the second test user, and the practice owner).
 
 **Not Google OAuth-specific** — affects all sign-up paths when email is missing
 from the org webhook payload.
@@ -1010,7 +1010,7 @@ general “everything is still on personal email” fog.
 
 - **GitHub** — repo at `infokastree-beep/kastree`; origin + github remotes in sync.
 - **Vercel Git source** — reconnected to `infokastree-beep/kastree` after it
-  silently stayed on `markdooling25-commits/kastree` post-transfer (see
+  silently stayed on `<previous-personal-owner>/kastree` post-transfer (see
   outstanding list item 2 / resolved note below). Verify source after any
   future GitHub-side change.
 - **Clerk** — production instance live (`clerk.kastree.ie`); business email has
@@ -1037,13 +1037,13 @@ general “everything is still on personal email” fog.
    (about **$20/month**, at least temporarily) so a shared team can hold both
    members before the transfer finishes. **Not urgent** — production
    (www.kastree.ie) is fully live and working regardless of which account owns
-   the Vercel project today (`markdooling25-commits` / kastree team).
+   the Vercel project today (`<previous-personal-owner>` / kastree team).
 
 2. **Vercel Git source after GitHub transfer (RESOLVED 2026-09-04)** — After the
    GitHub ownership transfer earlier tonight
-   (`markdooling25-commits/kastree` → `infokastree-beep/kastree`), Vercel’s
+   (`<previous-personal-owner>/kastree` → `infokastree-beep/kastree`), Vercel’s
    connected source repo **silently stayed on (or never updated from)
-   `markdooling25-commits/kastree`**. Live testing found a genuine
+   `<previous-personal-owner>/kastree`**. Live testing found a genuine
    **“fix deployed to backend, frontend stuck on stale build”** gap: Railway
    was on `f38f1b1` while www.kastree.ie served a **2h-old** frontend
    (an earlier production deployment, 2026-09-03 23:27) that still rendered object-shaped
@@ -1104,7 +1104,7 @@ business entity. That is separate from the items above.
 
 ## Clerk workspace — cannot remove original owner after adding business email
 
-Attempted to remove Mark's access from the Clerk workspace
+Attempted to remove the founder's personal account from the Clerk workspace
 after adding the practice owner as Owner. Clerk blocked this ("won't allow
 leaving workspace").
 
@@ -1465,12 +1465,12 @@ actual, recurring issues in use.
 
 - SDK init live: `app/sentry_setup.py` + Railway `SENTRY_DSN` (EU ingest
   `ingest.de.sentry.io`, org slug `kastree`).
-- Production deploy `da4e3096…` SUCCESS with commit `9f62c66` on github/main.
+- Production deploy `<deploy-id>` SUCCESS with commit `9f62c66` on github/main.
 - Deliberate prove-out: gated `GET /sentry-debug?token=…` returned **500** with
   `RuntimeError('Sentry deliberate test error — kastree backend verify')` in
   Railway logs; wrong/missing token → **404**.
 - Ingest accepted (definitive capture proof): Sentry store API HTTP **200**,
-  event id `35d108557805487d9ee3746d5d643045`. Issues UI screenshot / auth
+  event id `<sentry-event-id>`. Issues UI screenshot / auth
   token **not required**.
 - Final lockdown: `SENTRY_DEBUG_TOKEN` **cleared**; `/sentry-debug` with no /
   wrong / empty token returns **404**; `SENTRY_DSN` remains set; `/health` 200.
@@ -1578,6 +1578,9 @@ Section 1A pack as its own immutable directory, or add an explicit
 early-adoption path that applies the `2024.09` pack in full and records the
 election. Until one of those exists, Product 2's client scope is periods
 beginning on or after 1 January 2026 only.
+
+Early adoption is a stopgap only when the client explicitly elects it; the
+sibling pre-Periodic-Review-2024 pack is the full fix.
 
 ### Create year end — never show a raw “API 500”
 
