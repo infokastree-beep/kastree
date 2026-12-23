@@ -62,10 +62,9 @@ async def test_constraint_accepts_known_sources_and_rejects_others(
         clause = session.execute(
             text(
                 """
-                SELECT check_clause
-                FROM information_schema.check_constraints
-                WHERE constraint_schema = 'public'
-                  AND constraint_name = 'findraft_year_ends_comparative_source_check'
+                SELECT pg_get_constraintdef(oid)
+                FROM pg_constraint
+                WHERE conname = 'findraft_year_ends_comparative_source_check'
                 """
             )
         ).scalar_one()
