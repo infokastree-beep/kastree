@@ -8,6 +8,8 @@ printed. It does not sum a trial balance.
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -16,6 +18,7 @@ from decimal import Decimal
 from pydantic import ValidationError
 
 from app.models.company import Company
+from app.models.organisation import Organisation
 from app.services.directors_report import directors_report_paragraphs
 from app.schemas.report_setup import (
     ColumnHeaders,
@@ -38,7 +41,11 @@ from app.services.statutory_display import (
     format_iso_date,
     statement_period_phrase,
 )
-from app.services.statutory_pages import StatutoryPage
+from app.services.statutory_pages import (
+    StatutoryPage,
+    audit_exemption_note,
+    build_statutory_pages,
+)
 from app.services.statutory_statements import (
     StatementNote,
     StatementRow,
@@ -47,17 +54,36 @@ from app.services.statutory_statements import (
     _director_phrase,
     _line_label,
     _signature_view,
+    _directors_for_report,
     _signing_phrase,
     _with_note_column,
     note_keep_together,
     render_statutory_html,
 )
-from findraft.engine.pack import load_manifest
+from findraft.engine.pack import load_manifest, pack_dir
 from findraft.engine.rounding import rounding_gap
 from findraft.models.year_end import YearEnd
 
 NOT_BUILT_LINE = "[NOT BUILT: this pack does not build this statement]"
 NOT_RECORDED = "not recorded"
+FIGURES_UNAVAILABLE = "[Statement figures not available]"
+FACT_PREVIEW_SECTIONS = frozenset(
+    {
+        "cover",
+        "contents",
+        "directors-info",
+        "directors-report",
+        "directors-responsibilities",
+        "compilation",
+        "approval",
+        "audit-exemption",
+    }
+)
+_LABEL_BLANK = re.compile(r"^(.+): not recorded\.?$")
+_SENTENCE_BLANK = re.compile(
+    r"^(?:The )?(.+?) (?:has|have) not been recorded\.$"
+)
+_SIGNATORY_BLANK = "A signatory has not been recorded."
 # Printed on the page. The workspace labels this wording source not confirmed.
 # It cites no Act section.
 DIRECTORS_RESPONSIBILITIES = (
@@ -197,6 +223,165 @@ def compose_year_end_parts(
         letterhead=letterhead,
         directors_report_extra=tuple(extra),
     )
+
+
+def compose_fact_year_end_parts(
+    document: StatutoryStatements,
+    year_end: YearEnd,
+    *,
+    company: Company,
+    organisation: Organisation | None,
+    disclosure_flags: Mapping[str, bool] | None = None,
+) -> tuple[str, list[dict[str, object]]]:
+    """Fact pages for a draft whose statement figures are withheld.
+
+    Cover, contents, people, the directors' report, responsibilities,
+    compilation, and approval come from the recorded facts. Missing facts
+    print as marked blanks. Statement amounts are not composed.
+    """
+    currency = company.functional_currency or "GBP"
+    letterhead = letterhead_from_company(company)
+    extra = directors_report_paragraphs(
+        year_end,
+        company,
+        currency=currency,
+        disclosure_flags=disclosure_flags,
+    )
+    setup_raw = year_end.report_setup
+    if setup_raw is None:
+        setup = _default_setup(year_end.period_start, year_end.period_end, currency)
+    elif not isinstance(setup_raw, dict):
+        raise ValueError("report setup is malformed")
+    else:
+        setup = _validated_setup(setup_raw)
+    start, end, period_note = _face_period(
+        setup,
+        period_start=year_end.period_start,
+        period_end=year_end.period_end,
+    )
+    pages = _fact_pages(year_end, company, organisation, currency)
+    fact_document = StatutoryStatements(
+        watermark=document.watermark,
+        renderable=False,
+        blocked=document.blocked,
+        build_error=document.build_error,
+        checks=document.checks,
+        net_assets=None,
+        profit=None,
+        compliance_statement=None,
+        sofp=(),
+        income=(),
+        notes=(),
+        rounding_flags=(),
+        html=None,
+        pages=pages,
+        company_name=company.name,
+    )
+    placeholder = _prose(
+        anchor="withheld",
+        heading="Statement",
+        paragraphs=[FIGURES_UNAVAILABLE],
+    )
+    built = {
+        section_id: {**placeholder, "anchor": section_id}
+        for section_id in ("income", "sofp", "notes", "cash-flow", "income-retained")
+    }
+    sections = _composed_sections(
+        fact_document,
+        saved=setup.sections,
+        page_starts=setup.page_starts,
+        catalogue=pack_section_catalogue(),
+        built=built,
+        letterhead=letterhead,
+        period_phrase=statement_period_phrase(start, end),
+        period_note=period_note,
+    )
+    _append_directors_report(sections, tuple(extra))
+    _mark_fact_blanks(sections)
+    approved = "" if year_end.approval_date is None else year_end.approval_date.isoformat()
+    html = render_statutory_html(
+        company_name=company.name,
+        sections=sections,
+        watermark=document.watermark,
+        approval_date=approved,
+        signing_directors=_signing_phrase(year_end.signing_directors),
+        statement_label=_statement_label(fact_document, setup.statement_type),
+        composed=True,
+    )
+    return html, sections
+
+
+def _fact_pages(
+    year_end: YearEnd,
+    company: Company,
+    organisation: Organisation | None,
+    currency: str,
+) -> tuple[StatutoryPage, ...]:
+    directory = pack_dir(year_end.pack_id, year_end.pack_version)
+    manifest = json.loads((directory / "pack.json").read_text(encoding="utf-8"))
+    claimed = year_end.audit_exemption_claimed
+    note = audit_exemption_note(manifest) if claimed is True else ""
+    return build_statutory_pages(
+        company_name=company.name,
+        practice_name="" if organisation is None else organisation.name,
+        practice_address=""
+        if organisation is None or organisation.letterhead_address is None
+        else organisation.letterhead_address,
+        practice_contact=""
+        if organisation is None or organisation.letterhead_contact is None
+        else organisation.letterhead_contact,
+        period_end=year_end.period_end.isoformat(),
+        period_start=""
+        if year_end.period_start is None
+        else year_end.period_start.isoformat(),
+        directors=_directors_for_report(company.directors),
+        secretary=company.secretary or "",
+        principal_activity=company.principal_activity or "",
+        currency=currency,
+        profit=None,
+        size_eligible=year_end.size_eligible,
+        approval_date=""
+        if year_end.approval_date is None
+        else year_end.approval_date.isoformat(),
+        signing_directors=_signing_phrase(year_end.signing_directors),
+        dividends=None,
+        audit_exemption_claimed=claimed,
+        audit_note=note,
+        compilation_date=""
+        if year_end.compilation_date is None
+        else year_end.compilation_date.isoformat(),
+        compilation_signatory=""
+        if year_end.compilation_signatory is None
+        else year_end.compilation_signatory,
+    )
+
+
+def mark_missing_fact(text: str) -> str:
+    """Turn a missing recorded fact into a marked blank."""
+    stripped = text.strip()
+    labelled = _LABEL_BLANK.match(stripped)
+    if labelled is not None:
+        return f"[{labelled.group(1)} not recorded]"
+    if stripped == _SIGNATORY_BLANK:
+        return "[Signatory not recorded]"
+    sentence = _SENTENCE_BLANK.match(stripped)
+    if sentence is not None:
+        phrase = sentence.group(1)
+        return f"[{phrase[0].upper()}{phrase[1:]} not recorded]"
+    return text
+
+
+def _mark_fact_blanks(sections: list[dict[str, object]]) -> None:
+    for section in sections:
+        anchor = section.get("anchor")
+        if anchor not in FACT_PREVIEW_SECTIONS:
+            continue
+        paragraphs = section.get("paragraphs")
+        if isinstance(paragraphs, list):
+            section["paragraphs"] = [
+                mark_missing_fact(item) if isinstance(item, str) else item
+                for item in paragraphs
+            ]
 
 
 def compose_pdf_html(

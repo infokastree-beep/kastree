@@ -70,8 +70,12 @@ import { WorkspaceSidebar } from "@/components/statutory/WorkspaceSidebar";
 import { DocumentSidebar } from "@/components/statutory/DocumentSidebar";
 import {
   DOCUMENT_SECTION_ORDER,
+  FACT_PREVIEW_SECTIONS,
   STATEMENT_SECTIONS,
+  documentSectionDependsOnFigures,
   documentSectionForFix,
+  documentSectionHref,
+  figureBlockNotice,
   isDocumentSection,
   readWorkspaceView,
   writeWorkspaceView,
@@ -491,14 +495,18 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
         ? requestedSection
         : activeSection(catalogue, requestedSection);
   const openMeta = catalogue.find((section) => section.id === openSectionId);
+  const figuresReady = statementsQuery.data?.renderable === true;
+  const documentFactPreview =
+    documentView && FACT_PREVIEW_SECTIONS.has(openSectionId);
   const previewEnabled =
-    statementsQuery.data?.renderable === true &&
-    (openSectionId === "approval" ||
-      openSectionId === "audit-exemption" ||
-      (openMeta?.group === "sections" &&
-        openMeta.id !== "sections-setup" &&
-        openMeta.enabled !== false &&
-        openMeta.built !== false));
+    documentFactPreview ||
+    (figuresReady &&
+      (openSectionId === "approval" ||
+        openSectionId === "audit-exemption" ||
+        (openMeta?.group === "sections" &&
+          openMeta.id !== "sections-setup" &&
+          openMeta.enabled !== false &&
+          openMeta.built !== false)));
   const previewQuery = useQuery({
     queryKey: ["statutory-preview", yearEndId, openSectionId],
     queryFn: () =>
@@ -1280,7 +1288,52 @@ export function StatutoryDraftWorkspace({ yearEndId }: { yearEndId: string }) {
   const scrollAnchor = scrollAnchorFor(noteId, previewChildren);
   const reportNote = directorsReportNote(noteId);
   const reportPart = directorsReportPart(noteId);
-  const previewFrame = previewQuery.data ? (
+  const figureBlocked =
+    documentView &&
+    documentSectionDependsOnFigures(sectionId) &&
+    statementsQuery.data != null &&
+    statementsQuery.data.renderable !== true;
+  const figureNotice = figureBlocked
+    ? figureBlockNotice(
+        sectionId,
+        readinessSections,
+        dashboard?.checks ?? statementsQuery.data?.checks ?? [],
+        statementsQuery.data?.build_error ?? null,
+      )
+    : null;
+  const figureFixHref =
+    figureNotice == null
+      ? null
+      : documentSectionHref(
+          yearEndId,
+          documentSectionForFix(figureNotice.fix.section),
+          figureNotice.fix.note,
+        ) + (figureNotice.fix.anchor ? `#${figureNotice.fix.anchor}` : "");
+  const previewFrame = figureNotice != null && figureFixHref != null ? (
+    <div
+      className="space-y-2 rounded-md border border-line px-4 py-3"
+      data-testid="statutory-figure-blocked"
+    >
+      <p className="text-sm text-ink">
+        This section cannot be shown until the statement figures are ready.
+      </p>
+      {figureNotice.reasons.map((reason) => (
+        <p key={reason} className="text-sm text-ink-secondary">
+          {reason}
+        </p>
+      ))}
+      <p className="text-sm text-ink">
+        Fix {figureNotice.fixLabel} to show this section.{" "}
+        <Link
+          href={figureFixHref}
+          className="font-semibold underline"
+          data-testid="statutory-figure-fix"
+        >
+          Fix
+        </Link>
+      </p>
+    </div>
+  ) : previewQuery.data ? (
     <div className="space-y-2">
       {showsPageNumberNote(sectionId) ? (
         <p className="text-sm text-ink-secondary" data-testid="statutory-page-numbers">
