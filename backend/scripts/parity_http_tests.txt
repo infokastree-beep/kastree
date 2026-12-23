@@ -16,6 +16,8 @@ tests/test_company_legal_form.py
 tests/test_directors_report_items.py
 tests/test_particulars.py
 tests/test_prior_year_comparatives.py
+tests/test_filed_accounts_import.py
+tests/test_filed_accounts_source_column.py
 tests/test_drafts_list.py
 tests/test_start_next_year.py
 tests/test_contact_api.py

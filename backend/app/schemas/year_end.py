@@ -272,6 +272,38 @@ class PriorYearFinalRequest(BaseModel):
     confirm: bool
 
 
+class FiledAccountsProposalOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    canonical_line: str
+    amount: str
+    excerpt: str
+    page: int
+
+
+class FiledAccountsPreviewResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_document_id: uuid.UUID
+    proposals: list[FiledAccountsProposalOut]
+
+
+class FiledAccountsConfirmLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    canonical_line: str = Field(min_length=1, max_length=64)
+    amount: str = Field(min_length=1, max_length=32)
+    confirmed: bool
+
+
+class FiledAccountsConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_document_id: uuid.UUID
+    matches_filed_accounts: bool | None = None
+    lines: list[FiledAccountsConfirmLine]
+
+
 class StartNextYearRequest(BaseModel):
     """Ask before creating the next period. No amounts."""
 
