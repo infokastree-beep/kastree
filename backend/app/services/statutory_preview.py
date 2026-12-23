@@ -16,6 +16,7 @@ from app.config import settings
 from app.db import aset_rls_org_id
 from app.models.account_mapping import AccountMapping
 from app.models.company import Company
+from app.models.organisation import Organisation
 from app.models.prior_year_line import PriorYearLine
 from app.services.adopted_trial_balance import (
     active_adopted_draft,
@@ -23,8 +24,10 @@ from app.services.adopted_trial_balance import (
 )
 from app.services.draft_inputs import disclosure_flags
 from app.services.statutory_compose import (
+    FACT_PREVIEW_SECTIONS,
     PreviewChild,
     children_of,
+    compose_fact_year_end_parts,
     compose_year_end_parts,
     extract_section_html,
     preview_document,
@@ -231,19 +234,31 @@ async def build_section_preview(
         document = await statements_for_adopted(
             session, org_id=org_id, year_end=year_end
         )
-        if not document.renderable or document.html is None:
-            raise PreviewRejected(NOT_RENDERABLE, 400)
         flags = (
             await disclosure_flags(session, org_id=org_id, draft_id=draft.id)
             if draft is not None
             else None
         )
-        full_html, sections = compose_year_end_parts(
-            document,
-            year_end,
-            company=company,
-            disclosure_flags=flags,
-        )
+        if not document.renderable or document.html is None:
+            if section_id not in FACT_PREVIEW_SECTIONS:
+                raise PreviewRejected(NOT_RENDERABLE, 400)
+            organisation = await session.scalar(
+                select(Organisation).where(Organisation.id == org_id)
+            )
+            full_html, sections = compose_fact_year_end_parts(
+                document,
+                year_end,
+                company=company,
+                organisation=organisation,
+                disclosure_flags=flags,
+            )
+        else:
+            full_html, sections = compose_year_end_parts(
+                document,
+                year_end,
+                company=company,
+                disclosure_flags=flags,
+            )
         watermark = document.watermark
     section_html = extract_section_html(full_html, section_id)
     if section_html is None and section_id == "income-retained":

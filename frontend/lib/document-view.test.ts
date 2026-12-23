@@ -9,7 +9,9 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   DOCUMENT_SECTION_ORDER,
+  documentSectionDependsOnFigures,
   documentSectionForFix,
+  figureBlockNotice,
   documentSectionState,
   documentSidebarAgrees,
   documentViewKey,
@@ -113,5 +115,46 @@ describe("readiness summary", () => {
     assert.equal(workspace.includes("blocker_codes.join"), false);
     assert.equal(workspace.includes("statutory-readiness-details"), true);
     assert.equal(workspace.includes("statutory-readiness-next"), true);
+  });
+});
+
+describe("unrenderable document preview", () => {
+  it("keeps fact sections and blocks figure sections", () => {
+    assert.equal(documentSectionDependsOnFigures("cover"), false);
+    assert.equal(documentSectionDependsOnFigures("directors-report"), false);
+    assert.equal(documentSectionDependsOnFigures("approval"), false);
+    assert.equal(documentSectionDependsOnFigures("income"), true);
+    assert.equal(documentSectionDependsOnFigures("sofp"), true);
+    assert.equal(documentSectionDependsOnFigures("income-retained"), true);
+    assert.equal(documentSectionDependsOnFigures("notes"), true);
+    const notice = figureBlockNotice(
+      "sofp",
+      [
+        {
+          id: "statements",
+          label: "Statements",
+          blocker_codes: ["V-RE-001"],
+          fix: { section: "income" },
+        },
+      ],
+      [
+        {
+          code: "V-RE-001",
+          passed: false,
+          message: "Retained earnings must roll forward.",
+        },
+      ],
+      null,
+    );
+    assert.deepEqual(notice.reasons, ["Retained earnings must roll forward."]);
+    assert.equal(notice.fix.section, "income");
+    assert.equal(notice.fixLabel, "Statements");
+    const workspace = readFileSync(
+      join(here, "../components/statutory/StatutoryDraftWorkspace.tsx"),
+      "utf8",
+    );
+    assert.equal(workspace.includes("statutory-figure-blocked"), true);
+    assert.equal(workspace.includes("statutory-figure-fix"), true);
+    assert.equal(workspace.includes("FACT_PREVIEW_SECTIONS"), true);
   });
 });

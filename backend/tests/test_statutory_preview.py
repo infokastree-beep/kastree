@@ -18,6 +18,7 @@ from app.services.statutory_compose import (
     children_of,
     compose_pdf_parts,
     extract_section_html,
+    mark_missing_fact,
     preview_document,
 )
 from app.services.statutory_preview import (
@@ -386,6 +387,67 @@ async def test_unrenderable_preview_uses_the_pdf_message(
     )
     assert blocked.status_code == 400, blocked.text
     assert blocked.json()["detail"] == NOT_RENDERABLE
+    cover = await api_client.get(
+        f"/year-ends/{year_end_id}/statutory-preview",
+        headers=headers,
+        params={"section": "cover"},
+    )
+    assert cover.status_code == 200, cover.text
+    cover_html = cover.json()["html"]
+    assert 'data-section="cover"' in cover_html
+    assert "455812" not in cover_html
+    directors = await api_client.get(
+        f"/year-ends/{year_end_id}/statutory-preview",
+        headers=headers,
+        params={"section": "directors-info"},
+    )
+    assert directors.status_code == 200, directors.text
+    assert "[Registered office not recorded]" in directors.json()["html"]
+    report = await api_client.get(
+        f"/year-ends/{year_end_id}/statutory-preview",
+        headers=headers,
+        params={"section": "directors-report"},
+    )
+    assert report.status_code == 200, report.text
+    assert "[Profit for the financial year not available]" in report.json()["html"]
+    notes = await api_client.get(
+        f"/year-ends/{year_end_id}/statutory-preview",
+        headers=headers,
+        params={"section": "notes"},
+    )
+    assert notes.status_code == 400, notes.text
+    assert notes.json()["detail"] == NOT_RENDERABLE
+    suffix = uuid.uuid4().hex[:10]
+    other = _provision(suffix)
+    try:
+        other_token = make_access_token(
+            clerk_user_id=f"user_fd_{suffix}",
+            clerk_org_id=f"org_fd_{suffix}",
+            org_uuid=other["org_id"],
+        )
+        hidden = await api_client.get(
+            f"/year-ends/{year_end_id}/statutory-preview",
+            headers=auth_headers(other_token),
+            params={"section": "cover"},
+        )
+        assert hidden.status_code == 404, hidden.text
+        assert hidden.json()["detail"] == "Year end not found"
+    finally:
+        _delete_org(other["org_id"])
+
+
+def test_missing_facts_print_as_marked_blanks() -> None:
+    assert (
+        mark_missing_fact("Registered office: not recorded")
+        == "[Registered office not recorded]"
+    )
+    assert (
+        mark_missing_fact("The compilation date has not been recorded.")
+        == "[Compilation date not recorded]"
+    )
+    document = _golden()
+    assert document.net_assets == Decimal("455812.00")
+    assert document.profit == Decimal("157650.00")
 
 
 @pytest.mark.asyncio

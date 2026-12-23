@@ -68,6 +68,20 @@ export const STATEMENT_SECTIONS = new Set([
   "trading",
 ]);
 
+export const FACT_PREVIEW_SECTIONS = new Set([
+  "cover",
+  "contents",
+  "directors-info",
+  "directors-report",
+  "directors-responsibilities",
+  "compilation",
+  "approval",
+]);
+
+export function documentSectionDependsOnFigures(sectionId: string): boolean {
+  return STATEMENT_SECTIONS.has(sectionId) || sectionId === "notes";
+}
+
 export function isDocumentSection(sectionId: string): boolean {
   return (DOCUMENT_SECTION_ORDER as readonly string[]).includes(sectionId);
 }
@@ -152,6 +166,53 @@ export function documentSectionHref(
 }
 
 /** Classic Fix targets open the printed section that holds those facts. */
+export type FigureBlockCheck = {
+  code: string;
+  passed: boolean;
+  message: string;
+};
+
+export type FigureBlockReadiness = {
+  id: string;
+  label: string;
+  blocker_codes: readonly string[];
+  fix: { section: string; note?: string | null; anchor?: string | null };
+};
+
+export type FigureBlockNotice = {
+  reasons: string[];
+  fixLabel: string;
+  fix: { section: string; note?: string | null; anchor?: string | null };
+};
+
+/** Why a figure section cannot render, and the readiness Fix for that row. */
+export function figureBlockNotice(
+  sectionId: string,
+  readiness: readonly FigureBlockReadiness[],
+  checks: readonly FigureBlockCheck[],
+  buildError: string | null,
+): FigureBlockNotice {
+  const readinessId = sectionId === "notes" ? "notes" : "statements";
+  const row = readiness.find((section) => section.id === readinessId);
+  const codes = new Set(row?.blocker_codes ?? []);
+  const reasons = checks
+    .filter((check) => !check.passed && codes.has(check.code))
+    .map((check) => check.message);
+  if (reasons.length === 0 && buildError) {
+    reasons.push(buildError);
+  }
+  if (reasons.length === 0) {
+    reasons.push(
+      "The statement figures are not ready, so this section cannot be shown.",
+    );
+  }
+  return {
+    reasons,
+    fixLabel: row?.label ?? (sectionId === "notes" ? "Notes" : "Statements"),
+    fix: row?.fix ?? { section: sectionId === "notes" ? "notes" : "sofp" },
+  };
+}
+
 export function documentSectionForFix(section: string): string {
   if (section === "company-details") {
     return "directors-info";

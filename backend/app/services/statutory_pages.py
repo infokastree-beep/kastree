@@ -22,6 +22,7 @@ from app.services.statutory_display import (
 
 
 _DIVIDEND_UNANSWERED = "[dividend not recorded]"
+PROFIT_UNAVAILABLE = "[Profit for the financial year not available]"
 _DIVIDEND_NONE = "No dividend has been recorded for the financial year."
 _DIVIDEND_RECORDED = "A dividend has been recorded for the financial year."
 _DIVIDEND_TOLERANCE = Decimal("0.01")
@@ -168,7 +169,7 @@ def build_statutory_pages(
     secretary: str,
     principal_activity: str,
     currency: str,
-    profit: Decimal,
+    profit: Decimal | None,
     size_eligible: bool | None,
     period_start: str = "",
     approval_date: str = "",
@@ -301,7 +302,7 @@ def _directors_report(
     secretary: str,
     principal_activity: str,
     currency: str,
-    profit: Decimal,
+    profit: Decimal | None,
     dividends: Decimal | None = None,
 ) -> StatutoryPage:
     end = parse_iso_date(period_end)
@@ -335,7 +336,9 @@ def _directors_report(
         activity_line = f"Principal activities: {activity}."
     else:
         activity_line = "Principal activities have not been recorded."
-    if _present(currency):
+    if profit is None:
+        profit_line = PROFIT_UNAVAILABLE
+    elif _present(currency):
         profit_line = (
             "Profit for the financial year is "
             f"{format_whole_prose(profit, currency)}."
