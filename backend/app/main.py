@@ -25,6 +25,7 @@ from app.routers import (
     export,
     notifications,
     organisations,
+    recents,
     risk,
     source_documents,
     trial_balances,
@@ -104,6 +105,7 @@ app.include_router(webhooks.router)
 app.include_router(commentary.router)
 app.include_router(copilot.router)
 app.include_router(notifications.router)
+app.include_router(recents.router)
 app.include_router(audit_logs.router)
 app.include_router(beta.router)
 app.include_router(archived_records.clients_router)

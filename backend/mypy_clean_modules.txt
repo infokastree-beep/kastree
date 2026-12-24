@@ -32,6 +32,7 @@ app/routers/contact.py
 app/routers/copilot.py
 app/routers/mapping.py
 app/routers/notifications.py
+app/routers/recents.py
 app/routers/organisations.py
 app/routers/source_documents.py
 app/routers/statements.py
@@ -51,6 +52,7 @@ app/schemas/materiality.py
 app/schemas/notification.py
 app/schemas/organisation.py
 app/schemas/pdf_extract.py
+app/schemas/recents.py
 app/schemas/report_setup.py
 app/schemas/narrative.py
 app/schemas/review_checks.py
@@ -114,6 +116,7 @@ app/services/schema_revision.py
 app/services/render_jobs.py
 app/services/report_setup.py
 app/services/retention.py
+app/services/recents.py
 app/services/risk.py
 app/services/size_eligibility.py
 app/services/source_storage.py
